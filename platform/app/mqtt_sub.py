@@ -160,16 +160,28 @@ def _handle_alarm(payload: dict):
 def _handle_control_result(payload: dict):
     db = new_session()
     try:
-        # 按 device 匹配最近一条 pending 日志
+        # 按 device 匹配最近一条 pending 日志（手动控制/情景下发建的日志）
         log = (db.query(ControlLog)
                .filter(ControlLog.device == payload.get("device"),
                        ControlLog.status == "pending")
                .order_by(ControlLog.id.desc()).first())
+        success = payload.get("success", True)
+        result_ts = payload.get("ts") or _now_iso()
         if log is None:
-            logger.warning("control/result 无对应 pending 日志: %s", payload)
-            return
-        log.status = "done" if payload.get("success", True) else "failed"
-        log.result_ts = payload.get("ts") or _now_iso()
+            # 规则触发的执行没有预先建的 pending 日志：直接记一条已完成的日志，
+            # 否则规则执行在平台侧既无日志、设备状态也不更新。
+            log = ControlLog(device=payload.get("device"),
+                             action=payload.get("action", "on"),
+                             params=json.dumps(payload.get("params") or {},
+                                             ensure_ascii=False),
+                             source=payload.get("source", "rule"),
+                             rule_id=payload.get("rule_id"),
+                             status="done" if success else "failed",
+                             ts=result_ts, result_ts=result_ts)
+            db.add(log)
+        else:
+            log.status = "done" if success else "failed"
+            log.result_ts = result_ts
         # 同步执行器设备 state（大屏执行器状态与设备管理页据此显示；set 动作即开机）
         dev = db.query(Device).filter(Device.code == payload.get("device")).first()
         if dev is not None:
