@@ -1,0 +1,55 @@
+"""FastAPI 入口。启动：cd platform && uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+startup 时：建表 -> 种子数据（幂等）-> 启动 MQTT 订阅线程。
+"""
+import logging
+import time
+
+from fastapi import FastAPI
+
+from . import mqtt_sub
+from .database import Base, engine
+from .routers import alarms, attendance, auth, control, devices, occupancy, rules, scenes, sensors
+from .schemas import ok
+from .seed import seed
+
+logging.basicConfig(level=logging.INFO,
+                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("smart_classroom")
+
+START_TIME = time.time()
+
+app = FastAPI(title="智慧教室平台后端", version="0.1.0")
+
+
+@app.on_event("startup")
+def startup():
+    Base.metadata.create_all(bind=engine)
+    seed()
+    logger.info("建表 + 种子数据完成")
+    mqtt_sub.start_mqtt()
+
+
+@app.get("/api/health")
+def health():
+    db_ok = "ok"
+    try:
+        with engine.connect() as conn:
+            conn.exec_driver_sql("SELECT 1")
+    except Exception:
+        db_ok = "error"
+        logger.exception("health DB 检查失败")
+    return ok({"broker_connected": mqtt_sub.broker_connected,
+               "db": db_ok,
+               "uptime_s": int(time.time() - START_TIME)})
+
+
+app.include_router(auth.router)
+app.include_router(sensors.router)
+app.include_router(devices.router)
+app.include_router(rules.router)
+app.include_router(control.router)
+app.include_router(alarms.router)
+app.include_router(attendance.router)
+app.include_router(occupancy.router)
+app.include_router(scenes.router)

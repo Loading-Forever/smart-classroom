@@ -1,0 +1,284 @@
+"""MQTT 订阅线程（paho-mqtt，后台线程）。
+
+订阅：classroom/101/sensor/data、classroom/101/control/result、
+      classroom/101/alarm、classroom/101/attendance、classroom/101/occupancy。
+发布：classroom/101/rule/config（全量规则，启动时 + 每次改规则后）、
+      classroom/101/control/cmd（手动控制 / 情景下发）。
+
+断线重连：reconnect_delay_set(1, 30)；broker_connected 标志供 /api/health 读取。
+每条消息用独立 DB 会话处理，异常只记日志、不让订阅线程崩溃。
+"""
+import json
+import logging
+import os
+import threading
+from datetime import datetime
+
+import paho.mqtt.client as mqtt
+
+from .database import new_session
+from .models import AlarmRecord, AttendanceRecord, ControlLog, ControlRule, OccupancyRecord, SensorData
+
+logger = logging.getLogger("smart_classroom.mqtt")
+
+MQTT_HOST = os.environ.get("MQTT_HOST", "127.0.0.1")
+MQTT_PORT = int(os.environ.get("MQTT_PORT", "18883"))
+
+TOPIC_SENSOR = "classroom/101/sensor/data"
+TOPIC_RESULT = "classroom/101/control/result"
+TOPIC_ALARM = "classroom/101/alarm"
+TOPIC_ATTENDANCE = "classroom/101/attendance"
+TOPIC_OCCUPANCY = "classroom/101/occupancy"
+TOPIC_RULE_CONFIG = "classroom/101/rule/config"
+TOPIC_CONTROL_CMD = "classroom/101/control/cmd"
+
+_client = None
+_lock = threading.Lock()
+_started = False
+broker_connected = False
+
+
+def _now_iso():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def _minute_bucket(ts: str) -> str:
+    """ts -> YYYY-MM-DDTHH:MM；非法则用当前分钟。"""
+    try:
+        if ts and len(ts) >= 16:
+            datetime.fromisoformat(ts[:16])
+            return ts[:16]
+    except ValueError:
+        pass
+    return datetime.now().strftime("%Y-%m-%dT%H:%M")
+
+
+# ---------------------------------------------------------------- 入库处理
+def _handle_sensor(payload: dict):
+    room = payload.get("room", "101")
+    ts = payload.get("ts") or _now_iso()
+    minute = _minute_bucket(ts)
+    replayed = bool(payload.get("replayed"))
+    db = new_session()
+    try:
+        row = (db.query(SensorData)
+               .filter(SensorData.room == room, SensorData.minute_ts == minute)
+               .first())
+        if row is None:
+            row = SensorData(room=room, minute_ts=minute, sample_count=0)
+            db.add(row)
+            db.flush()
+        n = row.sample_count or 0
+        for key, col_prefix in (("temperature", "temp"), ("humidity", "hum"),
+                                ("light", "light"), ("co2", "co2")):
+            v = payload.get(key)
+            if v is None:
+                continue
+            v = float(v)
+            avg = getattr(row, f"{col_prefix}_avg")
+            mn = getattr(row, f"{col_prefix}_min")
+            mx = getattr(row, f"{col_prefix}_max")
+            setattr(row, f"{col_prefix}_avg", v if avg is None else (avg * n + v) / (n + 1))
+            setattr(row, f"{col_prefix}_min", v if mn is None else min(mn, v))
+            setattr(row, f"{col_prefix}_max", v if mx is None else max(mx, v))
+        row.sample_count = n + 1
+        if replayed:
+            row.replayed_count = (row.replayed_count or 0) + 1
+            if "replayed=true" not in (row.note or ""):
+                row.note = ((row.note or "") + "；" if row.note else "") + "含补传数据 replayed=true"
+        db.commit()
+        # 人数变化时记一条 occupancy_record（replayed 数据同样记人数变化，
+        # 但不重复计入“实时”统计口径——实时口径以 sensor_data.sample_count 为准，
+        # 补传样本数见 replayed_count；见备注字段）。
+        if "occupancy" in payload and payload.get("occupancy") is not None:
+            _record_occupancy(db, room, int(payload["occupancy"]), ts, "sensor")
+    except Exception:
+        db.rollback()
+        logger.exception("sensor/data 入库失败: %s", payload)
+    finally:
+        db.close()
+
+
+def _record_occupancy(db, room: str, occupancy: int, ts: str, source: str):
+    """人数变化才记一条；不变不重复写。"""
+    last = (db.query(OccupancyRecord)
+            .filter(OccupancyRecord.room == room)
+            .order_by(OccupancyRecord.id.desc()).first())
+    if last is not None and last.occupancy == occupancy:
+        return
+    db.add(OccupancyRecord(room=room, occupancy=occupancy, ts=ts, source=source))
+    db.commit()
+
+
+def _handle_alarm(payload: dict):
+    db = new_session()
+    try:
+        db.add(AlarmRecord(
+            room=payload.get("room", "101"),
+            level=payload.get("level", "warning"),
+            type=payload.get("type", "unknown"),
+            message=payload.get("message", ""),
+            value=payload.get("value"),
+            ts=payload.get("ts") or _now_iso(),
+            ack=False,
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("alarm 入库失败: %s", payload)
+    finally:
+        db.close()
+
+
+def _handle_control_result(payload: dict):
+    db = new_session()
+    try:
+        # 按 device 匹配最近一条 pending 日志
+        log = (db.query(ControlLog)
+               .filter(ControlLog.device == payload.get("device"),
+                       ControlLog.status == "pending")
+               .order_by(ControlLog.id.desc()).first())
+        if log is None:
+            logger.warning("control/result 无对应 pending 日志: %s", payload)
+            return
+        log.status = "done" if payload.get("success", True) else "failed"
+        log.result_ts = payload.get("ts") or _now_iso()
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("control/result 处理失败: %s", payload)
+    finally:
+        db.close()
+
+
+def _handle_attendance(payload: dict):
+    ts = payload.get("ts") or _now_iso()
+    db = new_session()
+    try:
+        db.add(AttendanceRecord(
+            student_label=payload.get("student_label", ""),
+            result=payload.get("result", "matched"),
+            confidence=payload.get("confidence"),
+            source="mqtt",
+            date=ts[:10],
+            ts=ts,
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("attendance 入库失败: %s", payload)
+    finally:
+        db.close()
+
+
+def _handle_occupancy(payload: dict):
+    room = payload.get("room", "101")
+    ts = payload.get("ts") or _now_iso()
+    if payload.get("occupancy") is None:
+        return
+    db = new_session()
+    try:
+        _record_occupancy(db, room, int(payload["occupancy"]), ts, "occupancy")
+    except Exception:
+        db.rollback()
+        logger.exception("occupancy 入库失败: %s", payload)
+    finally:
+        db.close()
+
+
+_HANDLERS = {
+    TOPIC_SENSOR: _handle_sensor,
+    TOPIC_RESULT: _handle_control_result,
+    TOPIC_ALARM: _handle_alarm,
+    TOPIC_ATTENDANCE: _handle_attendance,
+    TOPIC_OCCUPANCY: _handle_occupancy,
+}
+
+
+# ---------------------------------------------------------------- 发布
+def publish(topic: str, payload: dict) -> bool:
+    """线程安全发布；未连接时返回 False（调用方记日志，不抛错）。"""
+    if _client is None:
+        logger.warning("MQTT 未初始化，丢弃发布 %s", topic)
+        return False
+    with _lock:
+        info = _client.publish(topic, json.dumps(payload, ensure_ascii=False), qos=1)
+    try:
+        info.wait_for_publish(timeout=5)
+    except Exception:
+        logger.warning("MQTT 发布超时 %s", topic)
+        return False
+    return info.is_published()
+
+
+def publish_all_rules() -> bool:
+    """全量规则同步到 classroom/101/rule/config。"""
+    db = new_session()
+    try:
+        rules = [r.to_dict() for r in db.query(ControlRule).order_by(ControlRule.id).all()]
+    finally:
+        db.close()
+    ok = publish(TOPIC_RULE_CONFIG, {"rules": rules, "ts": _now_iso()})
+    logger.info("发布全量规则 %d 条 -> %s", len(rules), ok)
+    return ok
+
+
+def publish_control(device: str, action: str, params: dict, source: str = "manual",
+                    rule_id=None) -> bool:
+    return publish(TOPIC_CONTROL_CMD, {
+        "device": device, "action": action, "params": params or {},
+        "source": source, "rule_id": rule_id, "ts": _now_iso(),
+    })
+
+
+# ---------------------------------------------------------------- 客户端
+def _on_connect(client, userdata, flags, reason_code, properties=None):
+    global broker_connected
+    if reason_code == 0:
+        broker_connected = True
+        logger.info("MQTT 已连接 %s:%d", MQTT_HOST, MQTT_PORT)
+        for topic in _HANDLERS:
+            client.subscribe(topic, qos=1)
+        # 启动时发布一次全量规则
+        threading.Thread(target=publish_all_rules, daemon=True).start()
+    else:
+        broker_connected = False
+        logger.warning("MQTT 连接失败 reason_code=%s", reason_code)
+
+
+def _on_disconnect(client, userdata, flags, reason_code, properties=None):
+    global broker_connected
+    broker_connected = False
+    logger.warning("MQTT 断开 reason_code=%s，自动重连中", reason_code)
+
+
+def _on_message(client, userdata, msg):
+    try:
+        payload = json.loads(msg.payload.decode("utf-8"))
+    except Exception:
+        logger.warning("MQTT 消息非 JSON，丢弃 %s: %r", msg.topic, msg.payload[:200])
+        return
+    handler = _HANDLERS.get(msg.topic)
+    if handler:
+        handler(payload)
+
+
+def start_mqtt():
+    """启动后台订阅线程（幂等）。paho loop_start() 自带后台线程。"""
+    global _client, _started
+    if _started:
+        return _client
+    _started = True
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    client.reconnect_delay_set(min_delay=1, max_delay=30)
+    client.on_connect = _on_connect
+    client.on_disconnect = _on_disconnect
+    client.on_message = _on_message
+    _client = client
+    try:
+        client.connect_async(MQTT_HOST, MQTT_PORT, keepalive=60)
+    except Exception:
+        logger.exception("MQTT connect_async 失败（broker 可能未启动，稍后重连）")
+    client.loop_start()
+    logger.info("MQTT 订阅线程已启动")
+    return client
