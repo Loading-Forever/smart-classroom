@@ -202,7 +202,7 @@ function updateChart(rows) {
     xAxis: { type: 'category', data: times, boundaryGap: false },
     // 双 Y 轴：左轴 CO2/光照（0~1400），右轴温度（0~40℃）；单轴时温度线会贴在底部看不出变化
     yAxis: [
-      { type: 'value', name: 'CO₂ (ppm) / 光照 (lux)' },
+      { type: 'value', name: 'CO₂ / 光照' },
       { type: 'value', name: '温度 (°C)', min: 0, max: 40 },
     ],
     series: [
@@ -233,7 +233,7 @@ onMounted(() => {
     grid: { left: 50, right: 50, top: 40, bottom: 30 },
     xAxis: { type: 'category', data: [] },
     yAxis: [
-      { type: 'value', name: 'CO₂ (ppm) / 光照 (lux)' },
+      { type: 'value', name: 'CO₂ / 光照' },
       { type: 'value', name: '温度 (°C)', min: 0, max: 40 },
     ],
     series: [

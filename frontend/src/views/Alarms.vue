@@ -45,7 +45,7 @@ const level = ref('')
 const onlyUnacked = ref(false)
 
 function levelLabel(l) { return l === 'critical' ? '严重' : l === 'warning' ? '警告' : '提示' }
-function isAcked(a) { return a.acked === true || a.acknowledged === true || a.status === 'acked' || a.status === '已确认' }
+function isAcked(a) { return a.ack === true || a.acked === true || a.acknowledged === true || a.status === 'acked' || a.status === '已确认' }
 function fmtTime(v) {
   if (!v) return '—'
   const d = new Date(v)
