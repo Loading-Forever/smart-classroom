@@ -17,7 +17,8 @@ from datetime import datetime
 import paho.mqtt.client as mqtt
 
 from .database import new_session
-from .models import AlarmRecord, AttendanceRecord, ControlLog, ControlRule, OccupancyRecord, SensorData
+from .models import (AlarmRecord, AttendanceRecord, ControlLog, ControlRule,
+                     Device, OccupancyRecord, SensorData)
 
 logger = logging.getLogger("smart_classroom.mqtt")
 
@@ -54,6 +55,29 @@ def _minute_bucket(ts: str) -> str:
 
 
 # ---------------------------------------------------------------- 入库处理
+def _sync_sensor_devices(db, payload: dict):
+    """同步传感器设备 state 与 updated_at（设备管理页“最近上报”列、大屏烟雾状态据此显示）。
+    烟雾传感器 state 只用 on/off（大屏按 on 判断烟雾）；其余传感器 state 写最近读数简写。"""
+    mapping = []
+    temp, hum = payload.get("temperature"), payload.get("humidity")
+    if temp is not None and hum is not None:
+        mapping.append(("temp_humidity", f"{temp}℃/{hum}%"))
+    elif temp is not None:
+        mapping.append(("temp_humidity", f"{temp}℃"))
+    if payload.get("light") is not None:
+        mapping.append(("light_sensor", f"{payload['light']}lux"))
+    if payload.get("co2") is not None:
+        mapping.append(("co2_sensor", f"{payload['co2']}ppm"))
+    if payload.get("occupancy") is not None:
+        mapping.append(("pir_sensor", f"{payload['occupancy']}人"))
+    if payload.get("smoke") is not None:
+        mapping.append(("smoke_sensor", "on" if payload.get("smoke") else "off"))
+    for code, state in mapping:
+        dev = db.query(Device).filter(Device.code == code).first()
+        if dev is not None:
+            dev.state = state
+
+
 def _handle_sensor(payload: dict):
     room = payload.get("room", "101")
     ts = payload.get("ts") or _now_iso()
@@ -86,6 +110,7 @@ def _handle_sensor(payload: dict):
             row.replayed_count = (row.replayed_count or 0) + 1
             if "replayed=true" not in (row.note or ""):
                 row.note = ((row.note or "") + "；" if row.note else "") + "含补传数据 replayed=true"
+        _sync_sensor_devices(db, payload)
         db.commit()
         # 人数变化时记一条 occupancy_record（replayed 数据同样记人数变化，
         # 但不重复计入“实时”统计口径——实时口径以 sensor_data.sample_count 为准，
@@ -143,6 +168,14 @@ def _handle_control_result(payload: dict):
             return
         log.status = "done" if payload.get("success", True) else "failed"
         log.result_ts = payload.get("ts") or _now_iso()
+        # 同步执行器设备 state（大屏执行器状态与设备管理页据此显示；set 动作即开机）
+        dev = db.query(Device).filter(Device.code == payload.get("device")).first()
+        if dev is not None:
+            action = payload.get("action")
+            if action == "on" or action == "set":
+                dev.state = "on"
+            elif action == "off":
+                dev.state = "off"
         db.commit()
     except Exception:
         db.rollback()

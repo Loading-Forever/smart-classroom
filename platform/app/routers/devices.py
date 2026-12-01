@@ -13,7 +13,8 @@ router = APIRouter(prefix="/api/devices", tags=["devices"],
 
 def _out(d: Device):
     return {"id": d.id, "code": d.code, "name": d.name, "category": d.category,
-            "kind": d.kind, "room": d.room, "status": d.status, "state": d.state}
+            "kind": d.kind, "room": d.room, "status": d.status, "state": d.state,
+            "updated_at": d.updated_at.isoformat(timespec="seconds") if d.updated_at else None}
 
 
 @router.get("")

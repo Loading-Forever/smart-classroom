@@ -58,6 +58,8 @@ class Device(Base):
     status = Column(String(16), nullable=False, default="online")  # online/offline
     state = Column(String(64), nullable=False, default="off")      # on/off/数值等简写
     created_at = Column(DateTime, server_default=func.now())
+    # 最近上报/状态变更时间：任何 UPDATE 自动刷新（供设备管理页“最近上报”列）。
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
 
 
 class SensorData(Base):

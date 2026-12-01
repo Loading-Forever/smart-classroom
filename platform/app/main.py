@@ -5,7 +5,8 @@ startup 时：建表 -> 种子数据（幂等）-> 启动 MQTT 订阅线程。
 import logging
 import time
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 
 from . import mqtt_sub
 from .database import Base, engine
@@ -20,6 +21,13 @@ logger = logging.getLogger("smart_classroom")
 START_TIME = time.time()
 
 app = FastAPI(title="智慧教室平台后端", version="0.1.0")
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """所有 HTTP 错误统一走信封格式（前端 api.js 按 code!=0 抛错）。"""
+    return JSONResponse(status_code=exc.status_code,
+                        content={"code": exc.status_code, "msg": str(exc.detail), "data": None})
 
 
 @app.on_event("startup")
