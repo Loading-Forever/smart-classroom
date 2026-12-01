@@ -20,31 +20,34 @@ import json
 import logging
 import os
 import signal
-import sys
 import time
 from datetime import datetime
 
 try:
     from .device_control import DeviceControl
     from .face_match import AttendanceSimulator
+    from .focus_sim import FocusSim
     from .local_store import LocalStore
     from .mqtt_client import (
         GatewayMQTT, TOPIC_ALARM, TOPIC_CONTROL_CMD, TOPIC_CONTROL_RESULT,
-        TOPIC_RULE_CONFIG, TOPIC_SENSOR_DATA,
+        TOPIC_FOCUS, TOPIC_RULE_CONFIG, TOPIC_SENSOR_DATA,
     )
     from .pre_scheduler import PREP_ACTIONS, check_due, load_schedule, prep_minutes
     from .rule_engine import RuleEngine
+    from .self_check import run_self_check
     from .sensor_sim import SensorSim
 except ImportError:  # 直接 python gateway/main.py 运行时
     from device_control import DeviceControl
     from face_match import AttendanceSimulator
+    from focus_sim import FocusSim
     from local_store import LocalStore
     from mqtt_client import (
         GatewayMQTT, TOPIC_ALARM, TOPIC_CONTROL_CMD, TOPIC_CONTROL_RESULT,
-        TOPIC_RULE_CONFIG, TOPIC_SENSOR_DATA,
+        TOPIC_FOCUS, TOPIC_RULE_CONFIG, TOPIC_SENSOR_DATA,
     )
     from pre_scheduler import PREP_ACTIONS, check_due, load_schedule, prep_minutes
     from rule_engine import RuleEngine
+    from self_check import run_self_check
     from sensor_sim import SensorSim
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -71,6 +74,8 @@ class Gateway:
         self.rules = RuleEngine(os.path.join(BASE_DIR, "rules.json"))
         self.mqtt = GatewayMQTT()
         self.sim = SensorSim(scenario)
+        self.focus = FocusSim()
+        self._last_reading_at = None
         self.enable_prep = enable_prep
         self.enable_attendance = enable_attendance
         self.classes = []
@@ -113,7 +118,9 @@ class Gateway:
                 if self.mqtt.publish(TOPIC_ALARM, alarm):
                     log.info("告警已发布：%s", alarm)
                 else:
-                    log.warning("告警发送失败（离线）：%s", alarm)
+                    row_id = self.store.buffer_alarm(alarm)
+                    log.warning("告警发送失败（离线），已写入告警缓冲（id=%d，共 %d 条）：%s",
+                                row_id, self.store.pending_alarm_count(), alarm)
 
     # ---- 入站命令（control/cmd、rule/config）----
     def _drain_inbound(self):
@@ -139,6 +146,28 @@ class Gateway:
                     log.info("规则已更新：收到 rule/config，共 %d 条，已覆盖 rules.json", len(rules))
                 else:
                     log.warning("rule/config 缺少 rules 列表，已忽略")
+
+    def _replay_alarms(self):
+        """补发缓冲的告警（带 replayed=true 标记），发不出去就留待下次重连。"""
+        pending = self.store.pending_alarms(limit=500)
+        if not pending:
+            return
+        ok_ids, fail = [], False
+        for row_id, payload in pending:
+            payload = dict(payload)
+            payload["replayed"] = True
+            if self.mqtt.publish(TOPIC_ALARM, payload):
+                ok_ids.append(row_id)
+            else:
+                fail = True
+                break
+        if ok_ids:
+            self.store.mark_alarms_replayed(ok_ids)
+            log.info("断网补发告警完成：已补发 %d 条（replayed=true），剩余缓冲 %d 条",
+                     len(ok_ids), self.store.pending_alarm_count())
+        if fail:
+            log.warning("告警补发中断（再次断线），剩余 %d 条待下次重连",
+                        self.store.pending_alarm_count())
 
     # ---- 断网补传 ----
     def _replay_buffer(self):
@@ -185,10 +214,12 @@ class Gateway:
                 connected = self.mqtt.is_connected()
 
                 # 重连成功：补传缓冲
-                if connected and not self._was_connected and self.store.pending_count() > 0:
-                    log.info("MQTT 重连成功，开始补传缓冲数据（共 %d 条）",
-                             self.store.pending_count())
+                if connected and not self._was_connected and (
+                        self.store.pending_count() > 0 or self.store.pending_alarm_count() > 0):
+                    log.info("MQTT 重连成功，开始补传缓冲数据（传感器 %d 条、告警 %d 条）",
+                             self.store.pending_count(), self.store.pending_alarm_count())
                     self._replay_buffer()
+                    self._replay_alarms()
                 self._was_connected = connected
 
                 # 离线日志：每 30 秒一次
@@ -199,8 +230,14 @@ class Gateway:
 
                 # 1) 采集
                 reading = self.sim.next_reading(interval_s=self.interval)
-                # 2) 规则引擎（本地跑，不依赖 broker）
-                events = self.rules.evaluate(reading)
+                self._last_reading_at = datetime.now()
+                # 2) 规则引擎（本地跑，不依赖 broker）；
+                #    duration 计时用数据自带时间戳，不用网关处理时钟
+                try:
+                    reading_ts = datetime.fromisoformat(reading["ts"]).timestamp()
+                except Exception:
+                    reading_ts = time.time()
+                events = self.rules.evaluate(reading, now=reading_ts)
                 if events:
                     self._handle_rule_events(events)
                 # 3) 上报传感器数据；发不出去则本地缓冲
@@ -213,10 +250,40 @@ class Gateway:
                     log.warning("传感器数据发布失败，已写入本地缓冲（id=%d，共 %d 条）",
                                 row_id, self.store.pending_count())
 
+                # 3.5) 专注度模拟分：每 1 分钟（12 条读数）发布一次
+                focus_event = self.focus.tick(reading["occupancy"], reading.get("ts"))
+                if focus_event:
+                    if self.mqtt.publish(TOPIC_FOCUS, focus_event):
+                        log.info("专注度模拟分已发布：%s（依据 %s，人数变化 %d 次）",
+                                 focus_event["focus_score"], focus_event["basis"],
+                                 focus_event["changes"])
+                    else:
+                        log.warning("专注度模拟分发送失败（离线）")
+
                 # 4) 课前准备调度
                 if self.enable_prep:
                     now = datetime.now()
                     for cls in check_due(self.classes, now, self.prep_min, self.prepared):
+                        check = run_self_check(self.mqtt.is_connected(),
+                                               self._last_reading_at,
+                                               len(self.rules.rules),
+                                               self.devices.snapshot())
+                        ts = _now_iso()
+                        self.store.log_control(ts, "selfcheck", None, "selfcheck", "check",
+                                               check["ok"],
+                                               json.dumps(check, ensure_ascii=False))
+                        if check["ok"]:
+                            log.info("课前自检通过：MQTT 连通、传感器数据流正常、规则 %d 条已加载、"
+                                     "5 个执行器就绪", len(self.rules.rules))
+                        else:
+                            log.warning("课前自检发现问题：%s", "；".join(check["issues"]))
+                            _sc_alarm = {
+                                "room": "101", "level": "warning", "type": "selfcheck",
+                                "message": "课前自检发现问题：" + "；".join(check["issues"]),
+                                "ts": ts}
+                            if not self.mqtt.publish(TOPIC_ALARM, _sc_alarm):
+                                self.store.buffer_alarm(_sc_alarm)
+                                log.warning("自检告警发送失败（离线），已写入告警缓冲")
                         self._execute_actions(PREP_ACTIONS, source="prep", rule_id=None)
                         log.info("课前准备完成：%s《%s》投影/灯光/空调 24℃/新风已就绪",
                                  cls["start"], cls.get("course", ""))

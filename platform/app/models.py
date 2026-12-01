@@ -95,6 +95,7 @@ class ControlRule(Base):
     conditions = Column(Text, nullable=False, default=_json_default)  # JSON list
     actions = Column(Text, nullable=False, default=_json_default)     # JSON list
     duration_s = Column(Integer, nullable=True)  # 条件持续满足该秒数才触发
+    grace_ticks = Column(Integer, nullable=False, default=0)  # 计时中连续不满足的容错读数条数
     created_at = Column(DateTime, server_default=func.now())
 
     def to_dict(self):
@@ -106,6 +107,7 @@ class ControlRule(Base):
             "conditions": json.loads(self.conditions or "[]"),
             "actions": json.loads(self.actions or "[]"),
             "duration_s": self.duration_s,
+            "grace_ticks": self.grace_ticks or 0,
         }
 
 

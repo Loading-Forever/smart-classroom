@@ -6,6 +6,18 @@
   日志里会写明这是演示加速；默认不加速。
 - 上升沿触发：条件满足 -> 执行 -> 记录“已触发”；条件解除后复位，
   下次满足可再触发，避免告警刷屏。
+- 迟滞（hysteresis，写在条件里，单位与阈值相同）：已触发的规则只有
+  当数值回到“复位阈值”另一侧才复位，可挡阈值边缘的毛刺。
+  以 > 为例，阈值 1000、迟滞 50：数值 > 1000 触发，数值 <= 950 才复位；
+  1000 与 950 之间是保持带，已触发保持触发、未触发保持未触发。
+  < 与之对称（阈值 300、迟滞 50：< 300 触发，>= 350 复位）；
+  == / != 是布尔或等值条件，无迟滞，复位口径与触发口径相同。
+- 容错（grace_ticks，写在规则里，单位为连续不满足的读数条数）：
+  持续计时中的规则允许连续 grace_ticks 条读数不满足而不归零计时，
+  超过才归零。R5（无人 10 分钟）grace_ticks=2，即人数偶尔跳变 1~2 条
+  读数（5~10 秒）不打断计时。
+- duration 计时用数据自带时间戳（reading["ts"]，epoch 秒），不用网关
+  处理时钟；接真实传感器丢包或积压时，持续时间判定仍按数据时间算。
 - 触发后由调用方（main.py）经 device_control 执行动作、写 control_log、
   发布 control/result；规则带 alarm 字段时再发布 alarm。
 本模块本身不依赖 MQTT，便于单测。
@@ -39,7 +51,11 @@ DEFAULT_ALARMS = {
 }
 
 
-def _eval_condition(reading, cond):
+def _eval_condition(reading, cond, for_reset=False):
+    """评估一条条件。for_reset=True 时按迟滞后的复位阈值评估：
+    返回 True 表示“仍在保持带内（不复位）”，False 表示“已离开保持带（复位）”。
+    无迟滞的条件复位口径与触发口径相同。
+    """
     metric = cond["metric"]
     if metric not in reading:
         return False
@@ -53,6 +69,25 @@ def _eval_condition(reading, cond):
     if fn is None:
         log.warning("未知比较符 %s", op)
         return False
+    if for_reset:
+        h = cond.get("hysteresis")
+        if h is not None and not isinstance(value, bool) and not isinstance(target, bool):
+            try:
+                h = float(h)
+            except (TypeError, ValueError):
+                h = 0
+            # 复位阈值：把触发阈值往“安全”方向挪一个迟滞量
+            reset_target = {
+                ">": target - h,
+                ">=": target - h,
+                "<": target + h,
+                "<=": target + h,
+            }.get(op)
+            if reset_target is not None:
+                try:
+                    return bool(fn(value, reset_target))
+                except TypeError:
+                    return False
     try:
         return bool(fn(value, target))
     except TypeError:
@@ -72,8 +107,9 @@ class RuleEngine:
             log.warning("RULE_TIME_SCALE=%s 演示加速生效：duration_s 按 1 秒算 %s 秒",
                         self.time_scale, self.time_scale)
         self.rules = []
-        self._satisfied_since = {}  # rule_id -> 条件首次持续满足的 monotonic 时间
+        self._satisfied_since = {}  # rule_id -> 条件首次持续满足的数据时间戳（epoch 秒）
         self._triggered = set()     # 已触发（上升沿）尚未复位的 rule_id
+        self._missed = {}           # rule_id -> 计时中连续不满足的读数条数（容错用）
         self.load()
 
     def load(self):
@@ -83,6 +119,7 @@ class RuleEngine:
         # 规则本身被改动/删除时，对应状态按条件重评自然复位。
         old_since = getattr(self, "_satisfied_since", {})
         old_triggered = getattr(self, "_triggered", set())
+        old_missed = getattr(self, "_missed", {})
         with open(self.rules_path, "r", encoding="utf-8") as f:
             data = json.load(f)
         rules = data["rules"] if isinstance(data, dict) else data
@@ -90,6 +127,7 @@ class RuleEngine:
         new_ids = {r.get("id") for r in self.rules}
         self._satisfied_since = {k: v for k, v in old_since.items() if k in new_ids}
         self._triggered = {k for k in old_triggered if k in new_ids}
+        self._missed = {k: v for k, v in old_missed.items() if k in new_ids}
         log.info("已加载 %d 条规则（来自 %s）", len(self.rules), self.rules_path)
         return self.rules
 
@@ -100,9 +138,9 @@ class RuleEngine:
         """评估一条传感器数据，返回触发事件列表。
 
         每项：{"rule": rule, "actions": [...], "alarm": {...}|None, "value": ...}
-        now 为 time.monotonic()，便于测试注入。
+        now 为数据时间戳（epoch 秒），便于测试注入；不传则用当前时间。
         """
-        now = time.monotonic() if now is None else now
+        now = time.time() if now is None else now
         fired = []
         for rule in self.rules:
             if not rule.get("enabled", True):
@@ -110,11 +148,25 @@ class RuleEngine:
             rid = rule.get("id")
             conditions = rule.get("conditions", [])
             met = all(_eval_condition(reading, c) for c in conditions)
-            if not met:
-                # 条件解除：复位计时与已触发标记
-                self._satisfied_since.pop(rid, None)
-                self._triggered.discard(rid)
+            if rid in self._triggered:
+                # 已触发：只有全部条件都离开迟滞带（复位口径）才复位
+                if not all(_eval_condition(reading, c, for_reset=True)
+                           for c in conditions):
+                    self._satisfied_since.pop(rid, None)
+                    self._triggered.discard(rid)
+                    self._missed.pop(rid, None)
                 continue
+            if not met:
+                # 计时中：容错期内连续不满足不归零计时，超过才归零
+                grace = rule.get("grace_ticks") or 0
+                if rid in self._satisfied_since and grace > 0:
+                    self._missed[rid] = self._missed.get(rid, 0) + 1
+                    if self._missed[rid] <= grace:
+                        continue
+                self._satisfied_since.pop(rid, None)
+                self._missed.pop(rid, None)
+                continue
+            self._missed.pop(rid, None)
             if rid not in self._satisfied_since:
                 self._satisfied_since[rid] = now
             duration_s = rule.get("duration_s")

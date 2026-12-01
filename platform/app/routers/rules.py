@@ -23,7 +23,7 @@ def list_rules(db: Session = Depends(get_db)):
 @router.post("")
 def create_rule(body: RuleCreate, db: Session = Depends(get_db)):
     r = ControlRule(name=body.name, enabled=body.enabled, level=body.level,
-                    duration_s=body.duration_s,
+                    duration_s=body.duration_s, grace_ticks=body.grace_ticks or 0,
                     conditions=json.dumps([c.model_dump() for c in body.conditions],
                                           ensure_ascii=False),
                     actions=json.dumps([a.model_dump() for a in body.actions],

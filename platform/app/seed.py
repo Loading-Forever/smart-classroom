@@ -51,24 +51,27 @@ DEVICES = [
     ("curtain", "幕布", "actuator", "curtain"),
 ]
 
+# 条件里的 hysteresis 是迟滞量（与阈值同单位）：R1 触发 >1000、复位 <=950；
+# R2 触发 <300、复位 >=350；R3 触发 >26、复位 <=25；R4 触发 <18、复位 >=19。
+# R5 的 grace_ticks=2：计时中人数偶尔跳变 1~2 条读数不打断 600 秒计时。
 RULES = [
-    ("CO2超标开新风", "warning", None,
-     [{"metric": "co2", "operator": ">", "value": 1000}],
+    ("CO2超标开新风", "warning", None, 0,
+     [{"metric": "co2", "operator": ">", "value": 1000, "hysteresis": 50}],
      [{"device": "fresh_air", "action": "on", "params": {}}]),
-    ("光照不足开灯", "warning", None,
-     [{"metric": "light", "operator": "<", "value": 300}],
+    ("光照不足开灯", "warning", None, 0,
+     [{"metric": "light", "operator": "<", "value": 300, "hysteresis": 50}],
      [{"device": "light", "action": "on", "params": {"brightness": 100}}]),
-    ("温度过高空调制冷", "warning", None,
-     [{"metric": "temperature", "operator": ">", "value": 26}],
+    ("温度过高空调制冷", "warning", None, 0,
+     [{"metric": "temperature", "operator": ">", "value": 26, "hysteresis": 1}],
      [{"device": "ac", "action": "set", "params": {"temperature": 24, "mode": "cool"}}]),
-    ("温度过低空调制热", "warning", None,
-     [{"metric": "temperature", "operator": "<", "value": 18}],
+    ("温度过低空调制热", "warning", None, 0,
+     [{"metric": "temperature", "operator": "<", "value": 18, "hysteresis": 1}],
      [{"device": "ac", "action": "set", "params": {"temperature": 24, "mode": "heat"}}]),
-    ("无人10分钟关灯关空调", "info", 600,
+    ("无人10分钟关灯关空调", "info", 600, 2,
      [{"metric": "occupancy", "operator": "==", "value": 0}],
      [{"device": "light", "action": "off", "params": {}},
       {"device": "ac", "action": "off", "params": {}}]),
-    ("烟雾告警开新风", "critical", None,
+    ("烟雾告警开新风", "critical", None, 0,
      [{"metric": "smoke", "operator": "==", "value": True}],
      [{"device": "fresh_air", "action": "on", "params": {}}]),
 ]
@@ -105,8 +108,9 @@ def seed(db=None):
                 db.add(Schedule(room=room, course_name=course, teacher=teacher,
                                 date=date, start_time=st, end_time=et, weekday=wd))
         if db.query(ControlRule).count() == 0:
-            for name, level, duration_s, conds, acts in RULES:
+            for name, level, duration_s, grace_ticks, conds, acts in RULES:
                 db.add(ControlRule(name=name, level=level, duration_s=duration_s,
+                                   grace_ticks=grace_ticks,
                                    conditions=json.dumps(conds, ensure_ascii=False),
                                    actions=json.dumps(acts, ensure_ascii=False)))
         if db.query(SceneMode).count() == 0:

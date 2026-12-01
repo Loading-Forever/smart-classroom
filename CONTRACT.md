@@ -25,6 +25,9 @@
   {"student_label":"演示样本-01","result":"matched","confidence":0.93,"ts":"..."}
 - `classroom/101/occupancy`（网关 -> 平台，人数变化事件，可选）：
   {"room":"101","occupancy":12,"ts":"..."}
+- `classroom/101/focus`（网关 -> 平台，专注度模拟分，每 1 分钟一次，UC09 模拟）：
+  {"room":"101","ts":"...","focus_score":0.92,"basis":"occupancy_stability","changes":2,"note":"原型模拟：由在室人数稳定性推导，非真实专注度测量"}
+- 课前自检（UC10）：网关在课前准备动作执行前本地自检（MQTT 连通、传感器数据流、规则已加载、5 执行器就绪），结果记入网关本地 control_log；有问题时经 `classroom/101/alarm` 上报一条 warning 告警（type=selfcheck）。
 
 ## 2. REST API（后端，统一前缀 /api，返回 {"code":0,"msg":"ok","data":{...}}）
 - POST /api/auth/login {username,password} -> {token, role, username}；token 格式 demo-<role>-<username>；其余接口需在 Header 带 Authorization: Bearer <token>（原型级校验：token 非空且前缀 demo- 即可，报告中写明）。
@@ -36,6 +39,7 @@
 - GET /api/alarms?level=&unacked= / PATCH /api/alarms/{id}/ack
 - GET /api/attendance?date= / POST /api/attendance/manual {student_label}（教师手动补签）
 - GET /api/occupancy/latest?room=101
+- GET /api/focus/latest?room=101 / GET /api/focus/history?room=101&minutes=60（专注度模拟分，UC09）
 - GET /api/scenes / POST /api/scenes/{id}/apply（扩展 UC07）
 - GET /api/health -> {broker_connected: bool, db: "ok", uptime_s: n}
 
@@ -45,8 +49,10 @@
  "actions":[{"device":"fresh_air","action":"on","params":{}}]}
 - metric 取值：temperature / humidity / light / co2 / occupancy / smoke
 - operator：> / < / >= / <= / == / !=；conditions 多条之间为 AND
-- duration_s（可选）：条件持续满足该秒数才触发（如无人 10 分钟：metric=occupancy, operator===, value=0, duration_s=600）
-- 种子规则（5 条，对应已确认阈值）：R1 CO2>1000 开新风+warning 告警；R2 光照<300 开灯；R3 温度>26 开空调制冷 24℃；R4 温度<18 开空调制热 24℃；R5 无人 10 分钟关灯关空调；R6 烟雾检出 critical 告警+开新风。
+- duration_s（可选）：条件持续满足该秒数才触发（如无人 10 分钟：metric=occupancy, operator===, value=0, duration_s=600）。计时用数据自带时间戳（sensor/data 的 ts 字段），不用网关处理时钟。
+- 迟滞 hysteresis（可选，写在条件里，单位与阈值相同）：已触发的规则只有当数值回到复位阈值另一侧才复位，挡阈值边缘毛刺。以 > 为例，阈值 1000、迟滞 50：数值 > 1000 触发，数值 <= 950 才复位，1000 与 950 之间是保持带；< 与之对称。== / != 无迟滞，复位口径与触发口径相同。种子规则迟滞：R1 50ppm（复位 <=950）、R2 50lux（复位 >=350）、R3 1℃（复位 <=25）、R4 1℃（复位 >=19）。
+- 容错 grace_ticks（可选，写在规则里，单位为连续不满足的读数条数）：持续计时中的规则允许连续 grace_ticks 条读数不满足而不归零计时，超过才归零。R5 grace_ticks=2（人数偶尔跳变 1~2 条读数不打断 600 秒计时）。
+- 种子规则（6 条，对应已确认阈值）：R1 CO2>1000 开新风+warning 告警；R2 光照<300 开灯；R3 温度>26 开空调制冷 24℃；R4 温度<18 开空调制热 24℃；R5 无人 10 分钟关灯关空调；R6 烟雾检出 critical 告警+开新风。
 
 ## 4. 数据库（12 张表，SQLAlchemy 建模，表名与实验二一致）
 sys_user, classroom, schedule, device, sensor_data, control_rule, attendance_record, focus_record, alarm_record, control_log, occupancy_record, scene_mode。
@@ -62,6 +68,6 @@ sys_user, classroom, schedule, device, sensor_data, control_rule, attendance_rec
 
 ## 6. 前端要点
 - 页面：/login、/（监控大屏）、/devices、/rules、/alarms、/attendance；顶部显示教室、时间、登录角色。
-- 大屏：当前值卡片（温度/湿度/光照/CO2/人数/烟雾）+ ECharts 实时折线（温度、CO2、光照三条线，2 秒轮询 /api/sensor/history 刷新）+ 执行器状态 + 最新告警。
+- 大屏：当前值卡片（温度/湿度/光照/CO2/人数/烟雾/课堂专注度模拟分）+ ECharts 实时折线（温度、CO2、光照三条线，2 秒轮询 /api/sensor/history 刷新）+ 执行器状态 + 最新告警。
 - 规则页：表格列出规则，支持新增/编辑/启用开关/删除；调用后端 /api/rules。
 - 登录页：三个演示账号一键填入按钮。

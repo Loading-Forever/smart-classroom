@@ -67,6 +67,7 @@ class RuleCondition(BaseModel):
     operator: str
     value: Any
     duration_s: Optional[int] = None
+    hysteresis: Optional[float] = None  # 迟滞量（与阈值同单位），见 CONTRACT 迟滞口径
 
 
 class RuleAction(BaseModel):
@@ -82,6 +83,7 @@ class RuleCreate(BaseModel):
     conditions: List[RuleCondition]
     actions: List[RuleAction]
     duration_s: Optional[int] = None
+    grace_ticks: int = 0  # 计时中连续不满足的容错读数条数
 
 
 class RuleUpdate(BaseModel):
@@ -91,16 +93,7 @@ class RuleUpdate(BaseModel):
     conditions: Optional[List[RuleCondition]] = None
     actions: Optional[List[RuleAction]] = None
     duration_s: Optional[int] = None
-
-
-class RuleOut(BaseModel):
-    id: int
-    name: str
-    enabled: bool
-    level: str
-    conditions: list
-    actions: list
-    duration_s: Optional[int] = None
+    grace_ticks: Optional[int] = None
 
 
 # ---- control ----
