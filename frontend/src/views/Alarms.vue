@@ -15,7 +15,8 @@
         <label class="check"><input type="checkbox" v-model="onlyUnacked" @change="load" /> 仅看未确认</label>
         <button class="btn" @click="load">刷新</button>
       </div>
-      <p class="muted small" v-if="!alarms.length">暂无告警</p>
+      <p class="muted small" v-if="loading">正在加载告警…</p>
+      <p class="muted small" v-else-if="!alarms.length">暂无告警</p>
       <table class="table" v-else>
         <thead><tr><th>时间</th><th>等级</th><th>类型</th><th>内容</th><th>状态</th><th>操作</th></tr></thead>
         <tbody>
@@ -39,6 +40,7 @@ import { get, patch, asArray, showError } from '../api.js'
 
 const alarms = ref([])
 const err = ref('')
+const loading = ref(false)
 const level = ref('')
 const onlyUnacked = ref(false)
 
@@ -51,12 +53,14 @@ function fmtTime(v) {
 }
 async function load() {
   err.value = ''
+  loading.value = true
   try {
     const params = {}
     if (level.value) params.level = level.value
     if (onlyUnacked.value) params.unacked = true
     alarms.value = asArray(await get('/api/alarms', params))
   } catch (e) { err.value = e.message }
+  finally { loading.value = false }
 }
 async function ack(a) {
   try { await patch(`/api/alarms/${a.id}/ack`); await load() }

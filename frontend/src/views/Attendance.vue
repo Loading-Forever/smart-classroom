@@ -18,7 +18,8 @@
         <label>日期：<input type="date" v-model="date" @change="load" /></label>
         <button class="btn" @click="load">刷新</button>
       </div>
-      <p class="muted small" v-if="!records.length">该日期暂无考勤记录</p>
+      <p class="muted small" v-if="loading">正在加载考勤记录…</p>
+      <p class="muted small" v-else-if="!records.length">该日期暂无考勤记录</p>
       <table class="table" v-else>
         <thead><tr><th>时间</th><th>学生标签</th><th>结果</th><th>置信度</th></tr></thead>
         <tbody>
@@ -46,6 +47,7 @@ function today() {
 const date = ref(today())
 const records = ref([])
 const err = ref('')
+const loading = ref(false)
 const label = ref('')
 const signing = ref(false)
 
@@ -56,8 +58,10 @@ function fmtTime(v) {
 }
 async function load() {
   err.value = ''
+  loading.value = true
   try { records.value = asArray(await get('/api/attendance', { date: date.value })) }
   catch (e) { err.value = e.message }
+  finally { loading.value = false }
 }
 async function manualSign() {
   signing.value = true

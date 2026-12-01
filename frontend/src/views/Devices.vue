@@ -25,12 +25,13 @@
         </select>
         <button class="btn btn-primary" type="submit" :disabled="adding">新增</button>
       </form>
-      <p class="muted small">后端要求 code 与 kind 必填；教室固定为 101。</p>
+      <p class="muted small">后端要求 code 与 kind 必填；教室固定为 101。代码只能用小写字母、数字与下划线；执行器代码固定为 light / ac / fresh_air / projector / curtain。</p>
     </div>
 
     <div class="card">
       <h3>设备列表</h3>
-      <p class="muted small" v-if="!devices.length">暂无设备</p>
+      <p class="muted small" v-if="loading">正在加载设备…</p>
+      <p class="muted small" v-else-if="!devices.length">暂无设备</p>
       <table class="table" v-else>
         <thead><tr><th>名称</th><th>代码</th><th>类型</th><th>位置</th><th>状态</th><th>最近上报</th><th>操作</th></tr></thead>
         <tbody>
@@ -55,6 +56,7 @@ import { get, post, del, asArray, showError } from '../api.js'
 
 const devices = ref([])
 const err = ref('')
+const loading = ref(false)
 const adding = ref(false)
 const form = ref({ name: '', code: '', category: 'sensor', kind: 'temp_humidity' })
 
@@ -84,14 +86,20 @@ function fmtTime(v) {
 
 async function load() {
   err.value = ''
+  loading.value = true
   try { devices.value = asArray(await get('/api/devices')) }
   catch (e) { err.value = e.message }
+  finally { loading.value = false }
 }
 async function addDevice() {
+  const name = form.value.name.trim()
+  const code = form.value.code.trim()
+  if (!name) { err.value = '请填写设备名称'; return }
+  if (!/^[a-z0-9_]+$/.test(code)) { err.value = '设备代码只能用小写字母、数字与下划线，如 temp_humidity'; return }
   adding.value = true
   try {
     // 后端 POST /api/devices 必填 code、kind；type/location 字段后端不接收
-    await post('/api/devices', { name: form.value.name, code: form.value.code, category: form.value.category, kind: form.value.kind, room: '101' })
+    await post('/api/devices', { name, code, category: form.value.category, kind: form.value.kind, room: '101' })
     form.value = { name: '', code: '', category: 'sensor', kind: 'temp_humidity' }
     await load()
   } catch (e) { showError(e) } finally { adding.value = false }

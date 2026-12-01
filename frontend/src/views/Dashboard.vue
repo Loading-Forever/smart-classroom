@@ -39,6 +39,11 @@
         <div class="stat-value">{{ smoke === null ? '—' : smoke ? '检出烟雾' : '正常' }}</div>
         <div class="stat-note">烟雾为最高级告警</div>
       </div>
+      <div class="card stat">
+        <div class="stat-label">课堂专注度（模拟）</div>
+        <div class="stat-value">{{ focusScore === null ? '—' : Math.round(focusScore * 100) }} <span class="unit">分</span></div>
+        <div class="stat-note">模拟分，由在室人数稳定性推导</div>
+      </div>
     </div>
 
     <!-- 实时折线图 -->
@@ -87,6 +92,7 @@ import { get, post, asArray, showError } from '../api.js'
 const latest = ref({})
 const occupancy = ref(null)
 const smoke = ref(null)
+const focusScore = ref(null)
 const err = ref('')
 const alarms = ref([])
 const actuators = ref([])
@@ -139,12 +145,13 @@ function isOn(d) {
 
 async function refresh() {
   try {
-    const [lat, hist, devs, al, occ] = await Promise.allSettled([
+    const [lat, hist, devs, al, occ, foc] = await Promise.allSettled([
       get('/api/sensor/latest', { room: '101' }),
       get('/api/sensor/history', { room: '101', minutes: 60 }),
       get('/api/devices'),
       get('/api/alarms', { unacked: true }),
       get('/api/occupancy/latest', { room: '101' }),
+      get('/api/focus/latest', { room: '101' }),
     ])
     if (lat.status === 'fulfilled') latest.value = lat.value || {}
     if (hist.status === 'fulfilled') updateChart(asArray(hist.value))
@@ -172,6 +179,9 @@ async function refresh() {
       else if (typeof latest.value.smoke === 'boolean') smoke.value = latest.value.smoke
     }
     if (al.status === 'fulfilled') alarms.value = asArray(al.value).slice(0, 5)
+    if (foc.status === 'fulfilled' && foc.value && typeof foc.value.focus_score === 'number') {
+      focusScore.value = foc.value.focus_score
+    }
     const failed = [lat, hist, devs, al, occ].filter((r) => r.status === 'rejected')
     err.value = failed.length ? ('部分数据加载失败：' + failed.map((r) => r.reason.message).join('；')) : ''
   } catch (e) {
@@ -188,11 +198,15 @@ function updateChart(rows) {
   chart.setOption({
     tooltip: { trigger: 'axis' },
     legend: { data: ['温度 (°C)', 'CO₂ (ppm)', '光照 (lux)'] },
-    grid: { left: 50, right: 30, top: 40, bottom: 30 },
+    grid: { left: 50, right: 50, top: 40, bottom: 30 },
     xAxis: { type: 'category', data: times, boundaryGap: false },
-    yAxis: { type: 'value' },
+    // 双 Y 轴：左轴 CO2/光照（0~1400），右轴温度（0~40℃）；单轴时温度线会贴在底部看不出变化
+    yAxis: [
+      { type: 'value', name: 'CO₂ (ppm) / 光照 (lux)' },
+      { type: 'value', name: '温度 (°C)', min: 0, max: 40 },
+    ],
     series: [
-      { name: '温度 (°C)', type: 'line', smooth: true, showSymbol: false, data: rows.map((r) => num(r.temperature)) },
+      { name: '温度 (°C)', type: 'line', smooth: true, showSymbol: false, yAxisIndex: 1, data: rows.map((r) => num(r.temperature)) },
       { name: 'CO₂ (ppm)', type: 'line', smooth: true, showSymbol: false, data: rows.map((r) => num(r.co2)) },
       { name: '光照 (lux)', type: 'line', smooth: true, showSymbol: false, data: rows.map((r) => num(r.light)) },
     ],
@@ -216,10 +230,14 @@ onMounted(() => {
   chart.setOption({
     tooltip: { trigger: 'axis' },
     legend: { data: ['温度 (°C)', 'CO₂ (ppm)', '光照 (lux)'] },
+    grid: { left: 50, right: 50, top: 40, bottom: 30 },
     xAxis: { type: 'category', data: [] },
-    yAxis: { type: 'value' },
+    yAxis: [
+      { type: 'value', name: 'CO₂ (ppm) / 光照 (lux)' },
+      { type: 'value', name: '温度 (°C)', min: 0, max: 40 },
+    ],
     series: [
-      { name: '温度 (°C)', type: 'line', smooth: true, data: [] },
+      { name: '温度 (°C)', type: 'line', smooth: true, yAxisIndex: 1, data: [] },
       { name: 'CO₂ (ppm)', type: 'line', smooth: true, data: [] },
       { name: '光照 (lux)', type: 'line', smooth: true, data: [] },
     ],
