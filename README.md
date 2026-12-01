@@ -11,9 +11,9 @@
 
 ## 快速启动（本机原型：amqtt + SQLite，无需 Docker/MySQL）
 ```bash
-# 1. 创建虚拟环境并安装依赖
-python3 -m venv ~/workspace/.venvs/smart-classroom
-~/workspace/.venvs/smart-classroom/bin/pip install -r requirements.txt
+# 1. 创建虚拟环境并安装依赖（仓库内建 .venv；Windows 用 .venv\Scripts\pip）
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
 # 2. 一键启动 broker + 后端 + 网关
 bash scripts/start_all.sh
 # 3. 前端（另开终端）
@@ -21,6 +21,14 @@ cd frontend && npm install && npm run dev
 # 访问 http://127.0.0.1:5173 ，演示账号 admin/admin123（管理员）、teacher/teacher123（教师）、student/student123（学生）
 # 停止：bash scripts/stop_all.sh
 ```
+启动脚本的 Python 选择顺序：`PY` 环境变量 > 本仓库 `.venv` > 开发机 venv > 系统 python。
+显式指定也行：`PY=.venv/bin/python bash scripts/start_all.sh`（Windows Git Bash 里是 `PY=.venv/Scripts/python.exe`）。
+
+## 在自己电脑上跑（Windows / macOS）
+1. 装好 Python 3.10+、Node.js 18+、Git（Windows 用 Git Bash 跑下面的命令）。
+2. 解压代码，进目录：`python -m venv .venv`，再 `.venv/Scripts/pip install -r requirements.txt`（macOS/Linux 用 `.venv/bin/pip`）。
+3. `bash scripts/start_all.sh`，另开终端 `cd frontend && npm install && npm run dev`，打开 http://127.0.0.1:5173。
+4. 演示账号与上面相同。`SCENARIO=co2-high bash scripts/start_all.sh` 可演示规则触发。
 
 ## 演示规则触发
 ```bash
@@ -30,14 +38,14 @@ SCENARIO=light-low bash scripts/start_all.sh   # 光照拉低，触发 R2 开灯
 
 ## 测试
 ```bash
-~/workspace/.venvs/smart-classroom/bin/python gateway/test_rule_engine.py  # 规则引擎回归测试（迟滞、容错、时间戳计时、上升沿、热重载）
-~/workspace/.venvs/smart-classroom/bin/python platform/smoke_test.py       # 后端冒烟测试（需 broker 与后端已启动）
-bash ~/workspace/.build/integration_run2.sh    # 整点联调：课前 20 分钟触发 + 考勤 30 秒一条（约 12 分钟，自动恢复课表）
+.venv/bin/python gateway/test_rule_engine.py  # 规则引擎回归测试（迟滞、容错、时间戳计时、上升沿、热重载）
+.venv/bin/python platform/smoke_test.py       # 后端冒烟测试（需 broker 与后端已启动）
+bash scripts/integration_check.sh           # 整点联调：课前 20 分钟触发 + 考勤 30 秒一条（约 12 分钟，自动恢复课表）
 ```
 
 ## 故障排查
 - 端口被占用（18883 / 8000 / 5173 之一报 address already in use）：先查谁占了端口，`ss -ltnp | grep -E '18883|8000|5173'`，再按 PID 停掉旧进程（`kill <PID>`），或先跑一遍 `bash scripts/stop_all.sh`（前端 vite 需手动停：`pkill -f "vite --host"`）。不要直接删库，端口问题与数据库无关。
-- Broker 起不来：看 `logs-broker.txt` 最后一行；常见原因是 18883 已被旧 broker 占住（按上一条处理），或虚拟环境不对（必须用 `~/workspace/.venvs/smart-classroom/bin/python`，系统 python 没有 amqtt）。确认命令：`curl -s http://127.0.0.1:8000/api/health` 里的 `broker_connected` 应为 true；为 false 且 broker 日志正常时，多半是后端先于 broker 启动，等几秒让 paho 自动重连即可。
+- Broker 起不来：看 `logs-broker.txt` 最后一行；常见原因是 18883 已被旧 broker 占住（按上一条处理），或虚拟环境不对（必须用装了依赖的 Python：仓库 `.venv` 或 `PY` 指定的解释器，系统 python 一般没有 amqtt）。确认命令：`curl -s http://127.0.0.1:8000/api/health` 里的 `broker_connected` 应为 true；为 false 且 broker 日志正常时，多半是后端先于 broker 启动，等几秒让 paho 自动重连即可。
 - 前端连不上后端（页面报“网络请求失败：后端未启动或不可达”）：先确认后端在跑，`curl -s http://127.0.0.1:8000/api/health` 应返回 `{"code":0,...}`；再确认前端走的是 vite 代理（`frontend/vite.config.js` 把 `/api` 代理到 8000），不要直接用浏览器打开 8000 的接口地址当页面用；若登录后接口报 401，先退出重登一次（token 存在 localStorage，换了数据库或重启后端后旧 token 会失效）。
 - 规则改完网关没反应：改规则后后端会向 `classroom/101/rule/config` 发布全量规则并覆盖网关 `gateway/rules.json`，这是契约行为，不是 bug；网关日志出现“规则已更新：收到 rule/config，共 6 条”即表示同步成功。
 - 想从干净状态重跑：停掉全部进程后删 `platform/data/smart_classroom.db` 与 `gateway/data/buffer.db`，再 `bash scripts/start_all.sh`，后端启动时自动建表并写入种子数据（6 条规则、10 台设备、3 个演示账号）。

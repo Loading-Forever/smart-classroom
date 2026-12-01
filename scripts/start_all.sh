@@ -3,16 +3,25 @@
 # 用法：bash scripts/start_all.sh [SCENARIO]
 #   SCENARIO：normal（默认）/ co2-high / light-low / smoke / empty
 #   课前准备演示加速：PREP_DEMO_MINUTES=1 bash scripts/start_all.sh
+# Python 选择顺序：环境变量 PY > 本仓库 .venv > 开发机 venv > 系统 python。
+# 在自己电脑上：先 python -m venv .venv && .venv/bin/pip install -r requirements.txt
+# （Windows：.venv\Scripts\pip install -r requirements.txt，用 Git Bash 跑本脚本），
+# 再直接跑本脚本即可；也可以显式指定：PY=.venv/bin/python bash scripts/start_all.sh
 set -e
 cd "$(dirname "$0")/.."
-PY=~/workspace/.venvs/smart-classroom/bin/python
+if [ -z "${PY:-}" ]; then
+  if [ -x ".venv/bin/python" ]; then PY=".venv/bin/python";
+  elif [ -x ".venv/Scripts/python.exe" ]; then PY=".venv/Scripts/python.exe";
+  elif [ -x "$HOME/workspace/.venvs/smart-classroom/bin/python" ]; then PY="$HOME/workspace/.venvs/smart-classroom/bin/python";
+  else PY="python"; fi
+fi
 SCENARIO="${1:-${SCENARIO:-normal}}"
-$PY scripts/run_broker.py > logs-broker.txt 2>&1 &
+"$PY" scripts/run_broker.py > logs-broker.txt 2>&1 &
 echo $! > .pid-broker
 sleep 2
-(cd platform && ~/workspace/.venvs/smart-classroom/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../logs-backend.txt 2>&1 &)
+(cd platform && "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../logs-backend.txt 2>&1 &)
 sleep 9
-SCENARIO="$SCENARIO" $PY -m gateway.main > logs-gateway.txt 2>&1 &
+SCENARIO="$SCENARIO" "$PY" -m gateway.main > logs-gateway.txt 2>&1 &
 echo $! > .pid-gateway
 sleep 2
 echo "broker(18883) / backend(8000) / gateway(SCENARIO=$SCENARIO) started."

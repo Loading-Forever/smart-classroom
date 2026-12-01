@@ -11,5 +11,6 @@ dist/
 data/
 !.gitkeep
 logs-*.txt
+.integration-tmp/
 .pid-broker
 .pid-gateway
