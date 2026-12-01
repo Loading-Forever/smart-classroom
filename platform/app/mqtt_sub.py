@@ -1,7 +1,8 @@
 """MQTT 订阅线程（paho-mqtt，后台线程）。
 
 订阅：classroom/101/sensor/data、classroom/101/control/result、
-      classroom/101/alarm、classroom/101/attendance、classroom/101/occupancy。
+      classroom/101/alarm、classroom/101/attendance、classroom/101/occupancy、
+      classroom/101/focus。
 发布：classroom/101/rule/config（全量规则，启动时 + 每次改规则后）、
       classroom/101/control/cmd（手动控制 / 情景下发）。
 
@@ -18,7 +19,7 @@ import paho.mqtt.client as mqtt
 
 from .database import new_session
 from .models import (AlarmRecord, AttendanceRecord, ControlLog, ControlRule,
-                     Device, OccupancyRecord, SensorData)
+                     Device, FocusRecord, OccupancyRecord, SensorData)
 
 logger = logging.getLogger("smart_classroom.mqtt")
 
@@ -30,6 +31,7 @@ TOPIC_RESULT = "classroom/101/control/result"
 TOPIC_ALARM = "classroom/101/alarm"
 TOPIC_ATTENDANCE = "classroom/101/attendance"
 TOPIC_OCCUPANCY = "classroom/101/occupancy"
+TOPIC_FOCUS = "classroom/101/focus"
 TOPIC_RULE_CONFIG = "classroom/101/rule/config"
 TOPIC_CONTROL_CMD = "classroom/101/control/cmd"
 
@@ -219,6 +221,27 @@ def _handle_attendance(payload: dict):
         db.close()
 
 
+def _handle_focus(payload: dict):
+    """专注度模拟分入库（UC09，网关每分钟发布一次）。"""
+    if payload.get("focus_score") is None:
+        return
+    db = new_session()
+    try:
+        db.add(FocusRecord(
+            room=payload.get("room", "101"),
+            student_label=payload.get("student_label", ""),
+            focus_score=float(payload["focus_score"]),
+            ts=payload.get("ts") or _now_iso(),
+            note=payload.get("note", ""),
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("focus 入库失败: %s", payload)
+    finally:
+        db.close()
+
+
 def _handle_occupancy(payload: dict):
     room = payload.get("room", "101")
     ts = payload.get("ts") or _now_iso()
@@ -240,6 +263,7 @@ _HANDLERS = {
     TOPIC_ALARM: _handle_alarm,
     TOPIC_ATTENDANCE: _handle_attendance,
     TOPIC_OCCUPANCY: _handle_occupancy,
+    TOPIC_FOCUS: _handle_focus,
 }
 
 

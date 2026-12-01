@@ -27,6 +27,7 @@ TOPIC_RULE_CONFIG = "classroom/101/rule/config"
 TOPIC_ALARM = "classroom/101/alarm"
 TOPIC_ATTENDANCE = "classroom/101/attendance"
 TOPIC_OCCUPANCY = "classroom/101/occupancy"
+TOPIC_FOCUS = "classroom/101/focus"
 
 SUBSCRIBE_TOPICS = [TOPIC_CONTROL_CMD, TOPIC_RULE_CONFIG]
 
