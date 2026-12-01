@@ -4,8 +4,8 @@
 架构：边缘设备层 / 网络通信层（MQTT）/ 平台服务层 / 应用层；核心模型“设备-数据-规则”。
 
 ## 目录结构
-- `gateway/` 网关端（Python）：传感器模拟、规则引擎、MQTT 客户端、本地缓冲与断网自治、课前准备调度
-- `platform/` 平台后端（FastAPI + SQLAlchemy）：REST API、MQTT 订阅入库、规则配置、告警、考勤
+- `gateway/` 网关端（Python）：传感器模拟、规则引擎、MQTT 客户端、本地缓冲与断网自治、课前准备调度、考勤模拟、专注度模拟、课前自检；`gateway/test_rule_engine.py` 为规则引擎回归测试（迟滞、容错、时间戳计时）
+- `platform/` 平台后端（FastAPI + SQLAlchemy）：REST API、MQTT 订阅入库、规则配置、告警、考勤、专注度查询；`platform/smoke_test.py` 为后端冒烟测试
 - `frontend/` 前端（Vite + Vue3 + ECharts）：监控大屏、设备管理、规则配置、告警、考勤
 - `scripts/` 启动脚本与 amqtt broker；`CONTRACT.md` 三端接口契约；`docker-compose.yml`（EMQX+MySQL 8，有 Docker 的机器用）
 
@@ -27,6 +27,20 @@ cd frontend && npm install && npm run dev
 SCENARIO=co2-high bash scripts/start_all.sh   # CO2 冲高，触发 R1 开新风+告警
 SCENARIO=light-low bash scripts/start_all.sh   # 光照拉低，触发 R2 开灯
 ```
+
+## 测试
+```bash
+~/workspace/.venvs/smart-classroom/bin/python gateway/test_rule_engine.py  # 规则引擎回归测试（迟滞、容错、时间戳计时、上升沿、热重载）
+~/workspace/.venvs/smart-classroom/bin/python platform/smoke_test.py       # 后端冒烟测试（需 broker 与后端已启动）
+bash ~/workspace/.build/integration_run2.sh    # 整点联调：课前 20 分钟触发 + 考勤 30 秒一条（约 12 分钟，自动恢复课表）
+```
+
+## 故障排查
+- 端口被占用（18883 / 8000 / 5173 之一报 address already in use）：先查谁占了端口，`ss -ltnp | grep -E '18883|8000|5173'`，再按 PID 停掉旧进程（`kill <PID>`），或先跑一遍 `bash scripts/stop_all.sh`（前端 vite 需手动停：`pkill -f "vite --host"`）。不要直接删库，端口问题与数据库无关。
+- Broker 起不来：看 `logs-broker.txt` 最后一行；常见原因是 18883 已被旧 broker 占住（按上一条处理），或虚拟环境不对（必须用 `~/workspace/.venvs/smart-classroom/bin/python`，系统 python 没有 amqtt）。确认命令：`curl -s http://127.0.0.1:8000/api/health` 里的 `broker_connected` 应为 true；为 false 且 broker 日志正常时，多半是后端先于 broker 启动，等几秒让 paho 自动重连即可。
+- 前端连不上后端（页面报“网络请求失败：后端未启动或不可达”）：先确认后端在跑，`curl -s http://127.0.0.1:8000/api/health` 应返回 `{"code":0,...}`；再确认前端走的是 vite 代理（`frontend/vite.config.js` 把 `/api` 代理到 8000），不要直接用浏览器打开 8000 的接口地址当页面用；若登录后接口报 401，先退出重登一次（token 存在 localStorage，换了数据库或重启后端后旧 token 会失效）。
+- 规则改完网关没反应：改规则后后端会向 `classroom/101/rule/config` 发布全量规则并覆盖网关 `gateway/rules.json`，这是契约行为，不是 bug；网关日志出现“规则已更新：收到 rule/config，共 6 条”即表示同步成功。
+- 想从干净状态重跑：停掉全部进程后删 `platform/data/smart_classroom.db` 与 `gateway/data/buffer.db`，再 `bash scripts/start_all.sh`，后端启动时自动建表并写入种子数据（6 条规则、10 台设备、3 个演示账号）。
 
 ## 借鉴与许可
 见 docs/REFERENCES.md（GitHub 开源借鉴清单）与实验三报告参考文献。

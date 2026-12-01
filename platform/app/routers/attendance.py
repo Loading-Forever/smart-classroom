@@ -1,5 +1,4 @@
 """考勤：GET /api/attendance?date=、POST /api/attendance/manual（教师手动补签）。"""
-from datetime import date as _date
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query

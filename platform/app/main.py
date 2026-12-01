@@ -10,12 +10,12 @@ from fastapi.responses import JSONResponse
 
 from . import mqtt_sub
 from .database import Base, engine
-from .routers import alarms, attendance, auth, control, devices, occupancy, rules, scenes, sensors
+from .routers import alarms, attendance, auth, control, devices, focus, occupancy, rules, scenes, sensors
 from .schemas import ok
 from .seed import seed
 
 logging.basicConfig(level=logging.INFO,
-                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+                    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("smart_classroom")
 
 START_TIME = time.time()
@@ -61,3 +61,4 @@ app.include_router(alarms.router)
 app.include_router(attendance.router)
 app.include_router(occupancy.router)
 app.include_router(scenes.router)
+app.include_router(focus.router)
