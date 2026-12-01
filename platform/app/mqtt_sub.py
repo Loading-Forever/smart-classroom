@@ -76,6 +76,8 @@ def _sync_sensor_devices(db, payload: dict):
         dev = db.query(Device).filter(Device.code == code).first()
         if dev is not None:
             dev.state = state
+            # 即使 state 未变（如烟雾持续 off），本次上报时间也要刷新
+            dev.updated_at = datetime.now()
 
 
 def _handle_sensor(payload: dict):
@@ -176,6 +178,7 @@ def _handle_control_result(payload: dict):
                 dev.state = "on"
             elif action == "off":
                 dev.state = "off"
+            dev.updated_at = datetime.now()
         db.commit()
     except Exception:
         db.rollback()
