@@ -5,55 +5,139 @@
       "name": "CO2超标开新风",
       "enabled": true,
       "level": "warning",
-      "conditions": [{"metric": "co2", "operator": ">", "value": 1000}],
-      "actions": [{"device": "fresh_air", "action": "on", "params": {}}],
-      "alarm": {"level": "warning", "type": "co2_high", "message": "CO2 浓度 {value}ppm 超过 1000ppm 阈值"}
+      "conditions": [
+        {
+          "metric": "co2",
+          "operator": ">",
+          "value": 1000
+        }
+      ],
+      "actions": [
+        {
+          "device": "fresh_air",
+          "action": "on",
+          "params": {}
+        }
+      ],
+      "duration_s": null
     },
     {
       "id": 2,
       "name": "光照不足开灯",
       "enabled": true,
-      "level": "info",
-      "conditions": [{"metric": "light", "operator": "<", "value": 300}],
-      "actions": [{"device": "light", "action": "on", "params": {"brightness": 100}}]
+      "level": "warning",
+      "conditions": [
+        {
+          "metric": "light",
+          "operator": "<",
+          "value": 300
+        }
+      ],
+      "actions": [
+        {
+          "device": "light",
+          "action": "on",
+          "params": {
+            "brightness": 100
+          }
+        }
+      ],
+      "duration_s": null
     },
     {
       "id": 3,
       "name": "温度过高空调制冷",
       "enabled": true,
-      "level": "info",
-      "conditions": [{"metric": "temperature", "operator": ">", "value": 26}],
-      "actions": [{"device": "ac", "action": "on", "params": {"mode": "cool", "temperature": 24}}]
+      "level": "warning",
+      "conditions": [
+        {
+          "metric": "temperature",
+          "operator": ">",
+          "value": 26
+        }
+      ],
+      "actions": [
+        {
+          "device": "ac",
+          "action": "set",
+          "params": {
+            "temperature": 24,
+            "mode": "cool"
+          }
+        }
+      ],
+      "duration_s": null
     },
     {
       "id": 4,
       "name": "温度过低空调制热",
       "enabled": true,
-      "level": "info",
-      "conditions": [{"metric": "temperature", "operator": "<", "value": 18}],
-      "actions": [{"device": "ac", "action": "on", "params": {"mode": "heat", "temperature": 24}}]
+      "level": "warning",
+      "conditions": [
+        {
+          "metric": "temperature",
+          "operator": "<",
+          "value": 18
+        }
+      ],
+      "actions": [
+        {
+          "device": "ac",
+          "action": "set",
+          "params": {
+            "temperature": 24,
+            "mode": "heat"
+          }
+        }
+      ],
+      "duration_s": null
     },
     {
       "id": 5,
       "name": "无人10分钟关灯关空调",
       "enabled": true,
       "level": "info",
-      "conditions": [{"metric": "occupancy", "operator": "==", "value": 0}],
-      "duration_s": 600,
-      "actions": [
-        {"device": "light", "action": "off", "params": {}},
-        {"device": "ac", "action": "off", "params": {}}
+      "conditions": [
+        {
+          "metric": "occupancy",
+          "operator": "==",
+          "value": 0
+        }
       ],
-      "alarm": {"level": "info", "type": "empty", "message": "教室无人持续10分钟，已关闭灯光与空调"}
+      "actions": [
+        {
+          "device": "light",
+          "action": "off",
+          "params": {}
+        },
+        {
+          "device": "ac",
+          "action": "off",
+          "params": {}
+        }
+      ],
+      "duration_s": 600
     },
     {
       "id": 6,
-      "name": "烟雾检出最高级告警",
+      "name": "烟雾告警开新风",
       "enabled": true,
       "level": "critical",
-      "conditions": [{"metric": "smoke", "operator": "==", "value": true}],
-      "actions": [{"device": "fresh_air", "action": "on", "params": {}}],
-      "alarm": {"level": "critical", "type": "smoke", "message": "教室 101 检测到烟雾，请立即处理"}
+      "conditions": [
+        {
+          "metric": "smoke",
+          "operator": "==",
+          "value": true
+        }
+      ],
+      "actions": [
+        {
+          "device": "fresh_air",
+          "action": "on",
+          "params": {}
+        }
+      ],
+      "duration_s": null
     }
   ]
 }
