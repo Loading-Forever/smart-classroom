@@ -1,0 +1,27 @@
+# 有 Docker 的机器用：一键起 EMQX + MySQL 8（实验四部署用；本机原型用 amqtt + SQLite）
+version: "3.8"
+services:
+  emqx:
+    image: emqx/emqx:5.8
+    container_name: smart-classroom-emqx
+    ports:
+      - "1883:1883"
+      - "18083:18083"
+    environment:
+      - EMQX_DASHBOARD__DEFAULT_USERNAME=admin
+      - EMQX_DASHBOARD__DEFAULT_PASSWORD=public
+  mysql:
+    image: mysql:8.0
+    container_name: smart-classroom-mysql
+    ports:
+      - "3306:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=smart1234
+      - MYSQL_DATABASE=smart_classroom
+      - MYSQL_USER=smart
+      - MYSQL_PASSWORD=smart1234
+    volumes:
+      - mysql-data:/var/lib/mysql
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4
+volumes:
+  mysql-data:

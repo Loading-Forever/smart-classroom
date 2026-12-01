@@ -1,0 +1,67 @@
+# 接口契约（实验三原型，三端共同遵守，修改需三方同步）
+
+## 0. 部署与端口
+- 教室：101（智慧教室 101），演示 1 间教室。房间代码 room="101"。
+- MQTT Broker：amqtt（纯 Python），127.0.0.1:18883，匿名。启动：`python scripts/run_broker.py`
+- 平台后端：FastAPI，http://127.0.0.1:8000，启动：`uvicorn app.main:app --host 127.0.0.1 --port 8000`（在 platform/ 目录下）
+- 前端：Vite + Vue3 + ECharts，http://127.0.0.1:5173，`npm run dev`；vite 配置 proxy：/api -> http://127.0.0.1:8000
+- 数据库：原型用 SQLite 文件 platform/data/smart_classroom.db；部署时只改 DSN 切 MySQL 8（字段与实验二设计一致）。
+- Python 一律用虚拟环境 ~/workspace/.venvs/smart-classroom/bin/python。
+
+## 1. MQTT 主题与消息格式（JSON，时间一律 ISO 8601 本地时间）
+- `classroom/101/sensor/data`（网关 -> 平台，5 秒一条）：
+  {"room":"101","ts":"2026-12-02T08:00:00","temperature":22.5,"humidity":45.0,"light":520,"co2":780,"occupancy":12,"smoke":false,"replayed":false}
+  字段含义：温度℃、湿度%RH、光照 lux、CO2 ppm、在室人数、烟雾布尔；replayed=true 表示断网后补传。
+- `classroom/101/control/cmd`（平台 -> 网关，手动控制与规则下发）：
+  {"device":"light","action":"on","params":{"brightness":100},"source":"manual","rule_id":null,"ts":"..."}
+  device 取值：light / ac / fresh_air / projector / curtain；action：on / off / set（set 时 params 带目标值，如 ac 目标温度）。
+- `classroom/101/control/result`（网关 -> 平台，执行结果）：
+  {"device":"light","action":"on","success":true,"source":"rule","rule_id":2,"ts":"..."}
+- `classroom/101/rule/config`（平台 -> 网关，规则全量同步，平台每次改规则后发布）：
+  {"rules":[{规则对象，见第 3 节}],"ts":"..."}
+- `classroom/101/alarm`（网关 -> 平台，告警事件）：
+  {"level":"info|warning|critical","type":"co2_high|light_low|temp_high|temp_low|smoke|empty","message":"CO2 浓度 1120ppm 超过 1000ppm 阈值","value":1120,"ts":"..."}
+- `classroom/101/attendance`（网关 -> 平台，考勤事件，模拟）：
+  {"student_label":"演示样本-01","result":"matched","confidence":0.93,"ts":"..."}
+- `classroom/101/occupancy`（网关 -> 平台，人数变化事件，可选）：
+  {"room":"101","occupancy":12,"ts":"..."}
+
+## 2. REST API（后端，统一前缀 /api，返回 {"code":0,"msg":"ok","data":{...}}）
+- POST /api/auth/login {username,password} -> {token, role, username}；token 格式 demo-<role>-<username>；其余接口需在 Header 带 Authorization: Bearer <token>（原型级校验：token 非空且前缀 demo- 即可，报告中写明）。
+- GET /api/sensor/latest?room=101 -> 最新一条传感器数据
+- GET /api/sensor/history?room=101&minutes=60 -> 最近 N 分钟数据（分钟级聚合，平台侧落库时即聚合）
+- GET /api/devices / POST /api/devices / PATCH /api/devices/{id} / DELETE /api/devices/{id}
+- GET /api/rules / POST /api/rules / PATCH /api/rules/{id} / DELETE /api/rules/{id}；改规则后后端必须向 classroom/101/rule/config 发布全量规则。
+- POST /api/control {device, action, params} -> 手动控制（经 MQTT 下发，返回执行结果查询方式）
+- GET /api/alarms?level=&unacked= / PATCH /api/alarms/{id}/ack
+- GET /api/attendance?date= / POST /api/attendance/manual {student_label}（教师手动补签）
+- GET /api/occupancy/latest?room=101
+- GET /api/scenes / POST /api/scenes/{id}/apply（扩展 UC07）
+- GET /api/health -> {broker_connected: bool, db: "ok", uptime_s: n}
+
+## 3. 规则对象结构（control_rule 表 + MQTT 同步共用）
+{"id":1,"name":"CO2超标开新风","enabled":true,"level":"warning",
+ "conditions":[{"metric":"co2","operator":">","value":1000}],
+ "actions":[{"device":"fresh_air","action":"on","params":{}}]}
+- metric 取值：temperature / humidity / light / co2 / occupancy / smoke
+- operator：> / < / >= / <= / == / !=；conditions 多条之间为 AND
+- duration_s（可选）：条件持续满足该秒数才触发（如无人 10 分钟：metric=occupancy, operator===, value=0, duration_s=600）
+- 种子规则（5 条，对应已确认阈值）：R1 CO2>1000 开新风+warning 告警；R2 光照<300 开灯；R3 温度>26 开空调制冷 24℃；R4 温度<18 开空调制热 24℃；R5 无人 10 分钟关灯关空调；R6 烟雾检出 critical 告警+开新风。
+
+## 4. 数据库（12 张表，SQLAlchemy 建模，表名与实验二一致）
+sys_user, classroom, schedule, device, sensor_data, control_rule, attendance_record, focus_record, alarm_record, control_log, occupancy_record, scene_mode。
+- sensor_data 平台侧只存分钟级聚合（avg/min/max 各指标 + 样本数）；网关本地缓冲库存原始 5 秒数据。
+- 种子数据：用户 admin/admin123（管理员）、teacher/teacher123（任课教师）、student/student123（学生）；教室 101；设备 10 个（5 传感器 + 5 执行器）；课表 1 周示例；6 条种子规则；2 个情景模式（上课模式/下课模式）。
+
+## 5. 网关行为要点
+- 传感器模拟每 5 秒生成一条数据；场景模式由环境变量 SCENARIO 控制：normal（默认）/ co2-high / light-low / smoke / empty；另支持 --scenario 参数。
+- 规则引擎本地跑：读 gateway/rules.json（平台下发时更新），每条数据都评估；触发后执行执行器模拟（维护一份执行器状态）、写本地 control_log、发 control/result 与 alarm。
+- 断网自治：MQTT 断线时继续本地采集+规则执行，数据写入 gateway/data/buffer.db；重连后按时间顺序补传（replayed=true），并在日志中打印补传条数。
+- 课前准备调度器（扩展 UC11）：读 schedule 表/本地课表，每节课前 20 分钟触发准备流程（开教学软件模拟 + 预调环境），可通过环境变量 PREP_DEMO_MINUTES=1 调成“课前 1 分钟”便于演示。
+- 人脸考勤（UC08 模拟）：演示样本库 5 条占位条目，模拟比对分数 0.85~0.98，随机 5% 识别失败走教师手动补签；报告中写明原型模拟。
+
+## 6. 前端要点
+- 页面：/login、/（监控大屏）、/devices、/rules、/alarms、/attendance；顶部显示教室、时间、登录角色。
+- 大屏：当前值卡片（温度/湿度/光照/CO2/人数/烟雾）+ ECharts 实时折线（温度、CO2、光照三条线，2 秒轮询 /api/sensor/history 刷新）+ 执行器状态 + 最新告警。
+- 规则页：表格列出规则，支持新增/编辑/启用开关/删除；调用后端 /api/rules。
+- 登录页：三个演示账号一键填入按钮。
