@@ -1,0 +1,235 @@
+<template>
+  <div>
+    <div class="page-head">
+      <h2>监控大屏 · 教室 101</h2>
+      <span class="muted" v-if="latestTs">最新数据：{{ latestTs }}（每 2 秒刷新）</span>
+      <span class="muted" v-else>正在加载传感器数据…</span>
+    </div>
+    <p class="err" v-if="err">{{ err }}</p>
+
+    <!-- 当前值卡片：后端返回分钟级聚合 {avg,min,max}，取 avg 展示；无人/烟雾另取 -->
+    <div class="cards">
+      <div class="card stat" :class="{ alert: tempAlert }">
+        <div class="stat-label">温度</div>
+        <div class="stat-value">{{ fmt1(temp) }} <span class="unit">°C</span></div>
+        <div class="stat-note">正常范围 18–26°C</div>
+      </div>
+      <div class="card stat">
+        <div class="stat-label">湿度</div>
+        <div class="stat-value">{{ fmt1(humidity) }} <span class="unit">%RH</span></div>
+        <div class="stat-note">相对湿度</div>
+      </div>
+      <div class="card stat" :class="{ alert: lightAlert }">
+        <div class="stat-label">光照</div>
+        <div class="stat-value">{{ fmt1(light) }} <span class="unit">lux</span></div>
+        <div class="stat-note">低于 300 lux 触发开灯规则</div>
+      </div>
+      <div class="card stat" :class="{ alert: co2Alert }">
+        <div class="stat-label">CO₂</div>
+        <div class="stat-value">{{ fmt1(co2) }} <span class="unit">ppm</span></div>
+        <div class="stat-note">超过 1000 ppm 告警</div>
+      </div>
+      <div class="card stat">
+        <div class="stat-label">在室人数</div>
+        <div class="stat-value">{{ occupancy === null ? '—' : occupancy }} <span class="unit">人</span></div>
+        <div class="stat-note">无人 10 分钟关灯关空调</div>
+      </div>
+      <div class="card stat" :class="{ alert: smokeAlert }">
+        <div class="stat-label">烟雾状态</div>
+        <div class="stat-value">{{ smoke === null ? '—' : smoke ? '检出烟雾' : '正常' }}</div>
+        <div class="stat-note">烟雾为最高级告警</div>
+      </div>
+    </div>
+
+    <!-- 实时折线图 -->
+    <div class="card chart-card">
+      <h3>实时趋势（近 60 分钟，分钟级均值）</h3>
+      <div ref="chartEl" class="chart"></div>
+      <p class="muted small">温度（°C）· CO₂（ppm）· 光照（lux），数据来自 /api/sensor/history?minutes=60</p>
+    </div>
+
+    <!-- 执行器 + 最新告警 -->
+    <div class="two-col">
+      <div class="card">
+        <h3>执行器状态</h3>
+        <p class="muted small" v-if="!actuators.length">暂无执行器数据</p>
+        <ul class="device-list">
+          <li v-for="d in actuators" :key="d.key">
+            <span class="dev-name">{{ d.label }}</span>
+            <span class="badge" :class="d.on ? 'on' : 'off'">{{ d.on ? '开' : '关' }}</span>
+            <button class="btn btn-sm" @click="control(d, d.on ? 'off' : 'on')" :disabled="d.busy">
+              {{ d.busy ? '执行中…' : d.on ? '关 闭' : '开 启' }}
+            </button>
+          </li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>最新告警（未确认，前 5 条）</h3>
+        <p class="muted small" v-if="!alarms.length">暂无未确认告警</p>
+        <ul class="alarm-list">
+          <li v-for="a in alarms" :key="a.id" :class="'lv-' + (a.level || 'info')">
+            <span class="alarm-level">{{ levelLabel(a.level) }}</span>
+            <span class="alarm-msg">{{ a.message || a.content || a.type }}</span>
+            <span class="alarm-time">{{ fmtTime(a.ts || a.created_at || a.time) }}</span>
+          </li>
+        </ul>
+        <router-link class="link" to="/alarms">查看全部告警 →</router-link>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import * as echarts from 'echarts'
+import { get, post, asArray, showError } from '../api.js'
+
+const latest = ref({})
+const occupancy = ref(null)
+const smoke = ref(null)
+const err = ref('')
+const alarms = ref([])
+const actuators = ref([])
+const chartEl = ref(null)
+let chart = null
+let timer = null
+
+const ACTUATOR_DEFS = [
+  { code: 'light', label: '灯光' },
+  { code: 'ac', label: '空调' },
+  { code: 'fresh_air', label: '新风 / 风扇' },
+  { code: 'projector', label: '投影' },
+  { code: 'curtain', label: '幕布' },
+]
+
+// 后端 sensor 接口返回分钟级聚合：metric 为 {avg,min,max}；同时兼容扁平数值
+function num(v) {
+  if (v === undefined || v === null) return null
+  if (typeof v === 'object') return typeof v.avg === 'number' ? v.avg : null
+  return typeof v === 'number' ? v : null
+}
+const temp = computed(() => num(latest.value.temperature))
+const humidity = computed(() => num(latest.value.humidity))
+const light = computed(() => num(latest.value.light))
+const co2 = computed(() => num(latest.value.co2))
+const latestTs = computed(() => fmtTime(latest.value.minute_ts || latest.value.ts || latest.value.time || latest.value.created_at))
+const tempAlert = computed(() => temp.value !== null && (temp.value < 18 || temp.value > 26))
+const co2Alert = computed(() => co2.value !== null && co2.value > 1000)
+const lightAlert = computed(() => light.value !== null && light.value < 300)
+const smokeAlert = computed(() => smoke.value === true)
+
+function fmt1(v) { return v === null || v === undefined ? '—' : Math.round(v * 10) / 10 }
+function fmtTime(v) {
+  if (!v) return ''
+  const d = new Date(v)
+  if (isNaN(d)) return String(v)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+function levelLabel(l) {
+  return l === 'critical' ? '严重' : l === 'warning' ? '警告' : '提示'
+}
+// 设备 state 字段才是开关状态（status 字段是在线状态 online/offline）
+function isOn(d) {
+  const s = d.state ?? d.status
+  if (typeof s === 'boolean') return s
+  if (typeof s === 'string') return ['on', 'ON', '开启', '1'].includes(s)
+  return false
+}
+
+async function refresh() {
+  try {
+    const [lat, hist, devs, al, occ] = await Promise.allSettled([
+      get('/api/sensor/latest', { room: '101' }),
+      get('/api/sensor/history', { room: '101', minutes: 60 }),
+      get('/api/devices'),
+      get('/api/alarms', { unacked: true }),
+      get('/api/occupancy/latest', { room: '101' }),
+    ])
+    if (lat.status === 'fulfilled') latest.value = lat.value || {}
+    if (hist.status === 'fulfilled') updateChart(asArray(hist.value))
+    if (occ.status === 'fulfilled' && occ.value) {
+      occupancy.value = typeof occ.value.occupancy === 'number' ? occ.value.occupancy : num(latest.value.occupancy)
+    } else {
+      occupancy.value = num(latest.value.occupancy)
+    }
+    if (devs.status === 'fulfilled') {
+      const list = asArray(devs.value)
+      // 执行器按 code 精确匹配（light_sensor 等传感器 code 含 light，不能用 includes）
+      actuators.value = ACTUATOR_DEFS.map((def) => {
+        const found = list.find((d) => d.code === def.code)
+        const prev = actuators.value.find((a) => a.code === def.code)
+        return {
+          key: def.code, code: def.code, label: def.label,
+          id: found ? found.id : null,
+          on: found ? isOn(found) : (prev ? prev.on : false),
+          busy: false,
+        }
+      })
+      // 烟雾：后端 sensor 聚合无 smoke 字段，取烟雾传感器设备 state
+      const smokeDev = list.find((d) => d.code === 'smoke_sensor')
+      if (smokeDev) smoke.value = isOn(smokeDev)
+      else if (typeof latest.value.smoke === 'boolean') smoke.value = latest.value.smoke
+    }
+    if (al.status === 'fulfilled') alarms.value = asArray(al.value).slice(0, 5)
+    const failed = [lat, hist, devs, al, occ].filter((r) => r.status === 'rejected')
+    err.value = failed.length ? ('部分数据加载失败：' + failed.map((r) => r.reason.message).join('；')) : ''
+  } catch (e) {
+    err.value = e.message
+  }
+}
+
+function updateChart(rows) {
+  if (!chart) return
+  const times = rows.map((r) => {
+    const t = fmtTime(r.minute_ts || r.ts || r.time || r.created_at)
+    return t ? t.slice(11, 16) : ''
+  })
+  chart.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['温度 (°C)', 'CO₂ (ppm)', '光照 (lux)'] },
+    grid: { left: 50, right: 30, top: 40, bottom: 30 },
+    xAxis: { type: 'category', data: times, boundaryGap: false },
+    yAxis: { type: 'value' },
+    series: [
+      { name: '温度 (°C)', type: 'line', smooth: true, showSymbol: false, data: rows.map((r) => num(r.temperature)) },
+      { name: 'CO₂ (ppm)', type: 'line', smooth: true, showSymbol: false, data: rows.map((r) => num(r.co2)) },
+      { name: '光照 (lux)', type: 'line', smooth: true, showSymbol: false, data: rows.map((r) => num(r.light)) },
+    ],
+  })
+}
+
+async function control(d, action) {
+  d.busy = true
+  try {
+    await post('/api/control', { device: d.code, action, params: action === 'on' && d.code === 'ac' ? { target_temp: 24 } : {} })
+    d.on = action === 'on'
+  } catch (e) {
+    showError(e)
+  } finally {
+    d.busy = false
+  }
+}
+
+onMounted(() => {
+  chart = echarts.init(chartEl.value)
+  chart.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['温度 (°C)', 'CO₂ (ppm)', '光照 (lux)'] },
+    xAxis: { type: 'category', data: [] },
+    yAxis: { type: 'value' },
+    series: [
+      { name: '温度 (°C)', type: 'line', smooth: true, data: [] },
+      { name: 'CO₂ (ppm)', type: 'line', smooth: true, data: [] },
+      { name: '光照 (lux)', type: 'line', smooth: true, data: [] },
+    ],
+  })
+  window.addEventListener('resize', () => chart && chart.resize())
+  refresh()
+  timer = setInterval(refresh, 2000)
+})
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+  if (chart) chart.dispose()
+})
+</script>
