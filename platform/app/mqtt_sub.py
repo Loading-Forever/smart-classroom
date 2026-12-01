@@ -26,7 +26,7 @@ logger = logging.getLogger("smart_classroom.mqtt")
 MQTT_HOST = os.environ.get("MQTT_HOST", "127.0.0.1")
 MQTT_PORT = int(os.environ.get("MQTT_PORT", "18883"))
 
-TOPIC_SENSOR = "classroom/101/sensor/data"
+TOPIC_SENSOR = "classroom/+/sensor/data"  # 通配订阅：网关发 101，冒烟测试用隔离房间 102
 TOPIC_RESULT = "classroom/101/control/result"
 TOPIC_ALARM = "classroom/101/alarm"
 TOPIC_ATTENDANCE = "classroom/101/attendance"
@@ -324,6 +324,14 @@ def _on_disconnect(client, userdata, flags, reason_code, properties=None):
     logger.warning("MQTT 断开 reason_code=%s，自动重连中", reason_code)
 
 
+def _topic_match(sub: str, topic: str) -> bool:
+    """MQTT 单层通配 + 匹配（只支持 +，够用；通配订阅时按原主题无法精确查表）。"""
+    sp, tp = sub.split("/"), topic.split("/")
+    if len(sp) != len(tp):
+        return False
+    return all(s == "+" or s == t for s, t in zip(sp, tp))
+
+
 def _on_message(client, userdata, msg):
     try:
         payload = json.loads(msg.payload.decode("utf-8"))
@@ -331,6 +339,11 @@ def _on_message(client, userdata, msg):
         logger.warning("MQTT 消息非 JSON，丢弃 %s: %r", msg.topic, msg.payload[:200])
         return
     handler = _HANDLERS.get(msg.topic)
+    if handler is None:
+        for sub, h in _HANDLERS.items():
+            if _topic_match(sub, msg.topic):
+                handler = h
+                break
     if handler:
         handler(payload)
 

@@ -105,33 +105,35 @@ def main():
     check("2 无 token 访问 /api/devices 被拒绝", st == 401, f"status={st}")
     admin = tokens.get("admin", "")
 
-    # 3. MQTT 发 3 条 sensor/data（同分钟桶，第 3 条 replayed=true）
+    # 3. MQTT 发 3 条 sensor/data（隔离房间 102，同分钟桶，第 3 条 replayed=true；
+    #    不用 101 是因为网关每 5 秒也在往 101 的当前分钟桶写数，样本数会被污染）
     ts = now_iso()
     for i, (temp, co2, replayed) in enumerate([(22.5, 780, False), (23.0, 820, False),
                                                (23.5, 900, True)]):
-        mqtt_pub("classroom/101/sensor/data", {
-            "room": "101", "ts": ts, "temperature": temp, "humidity": 45.0 + i,
+        mqtt_pub("classroom/102/sensor/data", {
+            "room": "102", "ts": ts, "temperature": temp, "humidity": 45.0 + i,
             "light": 520, "co2": co2, "occupancy": 12, "smoke": False,
             "replayed": replayed})
     time.sleep(1.0)
-    st, latest = req("GET", "/api/sensor/latest?room=101", token=admin)
+    st, latest = req("GET", "/api/sensor/latest?room=102", token=admin)
     d = latest.get("data") or {}
     check("3 /api/sensor/latest 能看到数据",
           st == 200 and d.get("sample_count") == 3 and d["co2"]["avg"] == (780 + 820 + 900) / 3,
           f"body={latest}")
-    st, hist = req("GET", "/api/sensor/history?room=101&minutes=60", token=admin)
+    st, hist = req("GET", "/api/sensor/history?room=102&minutes=60", token=admin)
     check("3 /api/sensor/history 返回聚合序列",
           st == 200 and len(hist.get("data") or []) >= 1, f"n={len(hist.get('data') or [])}")
     con = sqlite3.connect(DB)
     rows = con.execute(
         "SELECT room, minute_ts, temp_avg, temp_min, temp_max, co2_avg, sample_count,"
-        " replayed_count, note FROM sensor_data ORDER BY id DESC LIMIT 3").fetchall()
+        " replayed_count, note FROM sensor_data WHERE room='102'"
+        " ORDER BY id DESC LIMIT 3").fetchall()
     con.close()
     print("    sqlite3 sensor_data:", rows)
     check("3 数据库 sensor_data 有分钟聚合行",
           rows and rows[0][6] == 3 and rows[0][7] == 1, f"rows={rows}")
-    st, occ = req("GET", "/api/occupancy/latest?room=101", token=admin)
-    check("3 /api/occupancy/latest 人数 12",
+    st, occ = req("GET", "/api/occupancy/latest?room=102", token=admin)
+    check("3 /api/occupancy/latest 人数 12（102 房）",
           st == 200 and (occ.get("data") or {}).get("occupancy") == 12, f"body={occ}")
 
     # 4. 规则 CRUD + rule/config 全量同步
