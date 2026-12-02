@@ -43,6 +43,12 @@ SCENARIO=light-low bash scripts/start_all.sh   # 光照拉低，触发 R2 开灯
 bash scripts/integration_check.sh           # 整点联调：课前 20 分钟触发 + 考勤 30 秒一条（约 12 分钟，自动恢复课表）
 ```
 
+## 已知行为（不是故障）
+- 正常模式上课时段 CO₂ 必然超 1000ppm：传感器模型是 `CO₂ = 700 + 人数×25`，课表时段在室 25–35 人 → 约 1325–1575ppm，所以 normal 模式下也会反复触发 R1（开新风）和 co2_high 告警。这是人数模型导致的设计行为，不是环境配错了，实验记录里要写清楚。
+- Python 建议用 3.12 或 3.13 正式版，不要用 3.13 RC 候选版。
+- 日志编码随启动环境变化：用 `PYTHONIOENCODING=utf-8` 启动可固定 UTF-8；已经是 GBK 的日志用 `iconv -f GBK -t UTF-8 logs-gateway.txt | tail -n 30` 转码查看。
+- 重启电脑/注销后服务要手动重起，没有开机自启；前端是 Vite dev server，仅供实验用，不适合对外提供服务。
+
 ## 故障排查
 - 端口被占用（18883 / 8000 / 5173 之一报 address already in use）：先查谁占了端口，`ss -ltnp | grep -E '18883|8000|5173'`，再按 PID 停掉旧进程（`kill <PID>`），或先跑一遍 `bash scripts/stop_all.sh`（前端 vite 需手动停：`pkill -f "vite --host"`）。不要直接删库，端口问题与数据库无关。
 - Broker 起不来：看 `logs-broker.txt` 最后一行；常见原因是 18883 已被旧 broker 占住（按上一条处理），或虚拟环境不对（必须用装了依赖的 Python：仓库 `.venv` 或 `PY` 指定的解释器，系统 python 一般没有 amqtt）。确认命令：`curl -s http://127.0.0.1:8000/api/health` 里的 `broker_connected` 应为 true；为 false 且 broker 日志正常时，多半是后端先于 broker 启动，等几秒让 paho 自动重连即可。
