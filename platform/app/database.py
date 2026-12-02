@@ -15,6 +15,13 @@ _DEFAULT_SQLITE = "sqlite:///" + os.path.join(_BASE_DIR, "data", "smart_classroo
 
 DATABASE_URL = os.environ.get("DATABASE_URL", _DEFAULT_SQLITE)
 
+# SQLite 不会自动创建父目录：git archive 不带空目录，解压后 data/ 可能不存在，
+# 首次启动会报 "unable to open database file"。先建好父目录（仅 sqlite 生效）。
+if DATABASE_URL.startswith("sqlite"):
+    _db_file = DATABASE_URL[len("sqlite:///"):]
+    if _db_file != ":memory:":
+        os.makedirs(os.path.dirname(os.path.abspath(_db_file)), exist_ok=True)
+
 _connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
 
 engine = create_engine(DATABASE_URL, connect_args=_connect_args, pool_pre_ping=True)

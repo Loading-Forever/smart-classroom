@@ -15,11 +15,17 @@ if [ -z "${PY:-}" ]; then
   elif [ -x "$HOME/workspace/.venvs/smart-classroom/bin/python" ]; then PY="$HOME/workspace/.venvs/smart-classroom/bin/python";
   else PY="python"; fi
 fi
+# PY 含 / 时转成绝对路径：后端启动要先 cd platform，相对路径在那里会失效
+# （Windows 上 .venv/Scripts/python.exe 就是这么断掉的）。
+case "$PY" in
+  */*) PY="$(cd "$(dirname "$PY")" && pwd)/$(basename "$PY")" ;;
+esac
 SCENARIO="${1:-${SCENARIO:-normal}}"
 "$PY" scripts/run_broker.py > logs-broker.txt 2>&1 &
 echo $! > .pid-broker
 sleep 2
-(cd platform && "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../logs-backend.txt 2>&1 &)
+(cd platform && exec "$PY" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../logs-backend.txt 2>&1) &
+echo $! > .pid-backend
 sleep 9
 SCENARIO="$SCENARIO" "$PY" -m gateway.main > logs-gateway.txt 2>&1 &
 echo $! > .pid-gateway

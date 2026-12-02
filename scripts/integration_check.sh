@@ -13,6 +13,11 @@ if [ -z "${PY:-}" ]; then
   elif [ -x "$HOME/workspace/.venvs/smart-classroom/bin/python" ]; then PY="$HOME/workspace/.venvs/smart-classroom/bin/python";
   else PY="python"; fi
 fi
+# PY 含 / 时转成绝对路径：后端启动要先 cd platform，相对路径在那里会失效
+# （与 start_all.sh 同一问题，Windows 上 .venv/Scripts/python.exe 会断掉）。
+case "$PY" in
+  */*) PY="$(cd "$(dirname "$PY")" && pwd)/$(basename "$PY")" ;;
+esac
 TMPD="$(pwd)/.integration-tmp"
 mkdir -p "$TMPD"
 TOKEN="demo-admin-admin"

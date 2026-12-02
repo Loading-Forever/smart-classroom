@@ -8,9 +8,8 @@ node_modules/
 dist/
 .DS_Store
 *.log
-data/
-!.gitkeep
 logs-*.txt
 .integration-tmp/
 .pid-broker
+.pid-backend
 .pid-gateway

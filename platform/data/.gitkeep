@@ -1,0 +1,3 @@
+# 此目录由后端启动时自动创建并写入 smart_classroom.db；
+# 留一个 .gitkeep 是为了让 git archive 打包时保留空目录，
+# 这样别人解压后不用手工建目录也能直接启动。
