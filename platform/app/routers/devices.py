@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user
+from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..models import Device
 from ..schemas import DeviceCreate, DeviceUpdate, ok
@@ -23,7 +23,8 @@ def list_devices(db: Session = Depends(get_db)):
 
 
 @router.post("")
-def create_device(body: DeviceCreate, db: Session = Depends(get_db)):
+def create_device(body: DeviceCreate, db: Session = Depends(get_db),
+                  user: dict = Depends(require_role("admin"))):
     if db.query(Device).filter(Device.code == body.code).first():
         raise HTTPException(status_code=400, detail="device code 已存在")
     d = Device(**body.model_dump())
@@ -34,7 +35,8 @@ def create_device(body: DeviceCreate, db: Session = Depends(get_db)):
 
 
 @router.patch("/{device_id}")
-def update_device(device_id: int, body: DeviceUpdate, db: Session = Depends(get_db)):
+def update_device(device_id: int, body: DeviceUpdate, db: Session = Depends(get_db),
+                  user: dict = Depends(require_role("admin"))):
     d = db.query(Device).filter(Device.id == device_id).first()
     if d is None:
         raise HTTPException(status_code=404, detail="设备不存在")
@@ -46,7 +48,8 @@ def update_device(device_id: int, body: DeviceUpdate, db: Session = Depends(get_
 
 
 @router.delete("/{device_id}")
-def delete_device(device_id: int, db: Session = Depends(get_db)):
+def delete_device(device_id: int, db: Session = Depends(get_db),
+                  user: dict = Depends(require_role("admin"))):
     d = db.query(Device).filter(Device.id == device_id).first()
     if d is None:
         raise HTTPException(status_code=404, detail="设备不存在")

@@ -2,7 +2,7 @@
   <div>
     <div class="page-head">
       <h2>规则配置</h2>
-      <button class="btn btn-primary" @click="openNew">+ 新增规则</button>
+      <button class="btn btn-primary" v-if="admin" @click="openNew">+ 新增规则</button>
     </div>
     <p class="muted small">多条条件之间为 AND 关系；条件持续满足 duration_s 秒才触发。迟滞写在条件里，复位阈值见条件文本；容错次数只对带持续时间的规则有意义。修改规则后后端向网关同步全量规则。</p>
     <p class="err" v-if="err">{{ err }}</p>
@@ -11,7 +11,7 @@
       <p class="muted small" v-if="loading">正在加载规则…</p>
       <p class="muted small" v-else-if="!rules.length">暂无规则</p>
       <table class="table" v-else>
-        <thead><tr><th>名称</th><th>条件</th><th>动作</th><th>告警等级</th><th>启用</th><th>操作</th></tr></thead>
+        <thead><tr><th>名称</th><th>条件</th><th>动作</th><th>告警等级</th><th>启用</th><th v-if="admin">操作</th></tr></thead>
         <tbody>
           <tr v-for="r in rules" :key="r.id">
             <td>{{ r.name }}</td>
@@ -19,12 +19,13 @@
             <td>{{ actionText(r.actions) }}</td>
             <td><span class="badge" :class="'lv-' + (r.level || 'info')">{{ levelLabel(r.level) }}</span></td>
             <td>
-              <label class="switch">
+              <label class="switch" v-if="admin">
                 <input type="checkbox" :checked="!!r.enabled" @change="toggle(r, $event.target.checked)" />
                 <span>{{ r.enabled ? '已启用' : '已停用' }}</span>
               </label>
+              <span v-else>{{ r.enabled ? '已启用' : '已停用' }}</span>
             </td>
-            <td>
+            <td v-if="admin">
               <button class="btn btn-sm" @click="openEdit(r)">编辑</button>
               <button class="btn btn-sm btn-danger" @click="removeRule(r)">删除</button>
             </td>
@@ -113,7 +114,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { get, post, patch, del, asArray, showError } from '../api.js'
+import { get, post, patch, del, asArray, showError, isAdmin } from '../api.js'
 
 const rules = ref([])
 const err = ref('')
@@ -122,6 +123,8 @@ const showModal = ref(false)
 const editingId = ref(null)
 const saving = ref(false)
 const form = ref(blankForm())
+// 规则增删改与启用/停用只归管理员（实验一 UC04），教师与学生只读
+const admin = isAdmin()
 
 const METRIC_LABEL = { temperature: '温度', humidity: '湿度', light: '光照', co2: 'CO₂', occupancy: '在室人数', smoke: '烟雾' }
 const DEVICE_LABEL = { light: '灯光', ac: '空调', fresh_air: '新风', projector: '投影', curtain: '幕布' }

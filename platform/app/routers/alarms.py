@@ -4,7 +4,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from ..auth import get_current_user
+from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..models import AlarmRecord
 from ..schemas import ok
@@ -31,7 +31,8 @@ def list_alarms(level: str = Query(None), unacked: str = Query(None),
 
 
 @router.patch("/{alarm_id}/ack")
-def ack_alarm(alarm_id: int, db: Session = Depends(get_db)):
+def ack_alarm(alarm_id: int, db: Session = Depends(get_db),
+              user: dict = Depends(require_role("teacher", "admin"))):
     a = db.query(AlarmRecord).filter(AlarmRecord.id == alarm_id).first()
     if a is None:
         raise HTTPException(status_code=404, detail="告警不存在")

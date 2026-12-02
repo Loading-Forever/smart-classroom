@@ -4,7 +4,7 @@
     <p class="note">原型模拟考勤，真实部署需自愿提供的样本照片。识别失败时由教师手动补签。</p>
     <p class="err" v-if="err">{{ err }}</p>
 
-    <div class="card">
+    <div class="card" v-if="canSign">
       <h3>教师手动补签</h3>
       <form class="inline-form" @submit.prevent="manualSign">
         <input v-model="label" placeholder="学生标签（如 演示样本-01）" required />
@@ -37,7 +37,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { get, post, asArray, showError } from '../api.js'
+import { get, post, asArray, showError, canOperate } from '../api.js'
 
 function today() {
   const d = new Date()
@@ -50,6 +50,8 @@ const err = ref('')
 const loading = ref(false)
 const label = ref('')
 const signing = ref(false)
+// 手动补签是教师操作（实验一 UC08：任课教师确认/补签），学生只读，不显示补签表单
+const canSign = canOperate()
 
 function fmtTime(v) {
   if (!v) return '—'

@@ -4,8 +4,8 @@
       <div class="brand">智慧教室 101 · 环境监控与自动控制平台</div>
       <nav class="nav">
         <router-link to="/">监控大屏</router-link>
-        <router-link to="/devices">设备管理</router-link>
-        <router-link to="/rules">规则配置</router-link>
+        <router-link to="/devices" v-if="role !== 'student'">设备管理</router-link>
+        <router-link to="/rules" v-if="role === 'admin'">规则配置</router-link>
         <router-link to="/alarms">告警列表</router-link>
         <router-link to="/attendance">考勤</router-link>
       </nav>
@@ -38,6 +38,10 @@ const roleLabel = computed(() => {
   const r = user.value && user.value.role
   return r === 'admin' ? '管理员' : r === 'teacher' ? '任课教师' : r === 'student' ? '学生' : (r || '')
 })
+
+// 导航按角色分工（实验一角色表）：学生只看大屏/告警/考勤；
+// 教师另看设备管理（只读）；规则配置只归管理员。
+const role = computed(() => (user.value && user.value.role) || '')
 
 function tick() {
   const d = new Date()

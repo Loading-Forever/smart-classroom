@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from .. import mqtt_sub
-from ..auth import get_current_user
+from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..models import ControlRule
 from ..schemas import RuleCreate, RuleUpdate, ok
@@ -21,7 +21,8 @@ def list_rules(db: Session = Depends(get_db)):
 
 
 @router.post("")
-def create_rule(body: RuleCreate, db: Session = Depends(get_db)):
+def create_rule(body: RuleCreate, db: Session = Depends(get_db),
+                user: dict = Depends(require_role("admin"))):
     r = ControlRule(name=body.name, enabled=body.enabled, level=body.level,
                     duration_s=body.duration_s, grace_ticks=body.grace_ticks or 0,
                     conditions=json.dumps([c.model_dump() for c in body.conditions],
@@ -36,7 +37,8 @@ def create_rule(body: RuleCreate, db: Session = Depends(get_db)):
 
 
 @router.patch("/{rule_id}")
-def update_rule(rule_id: int, body: RuleUpdate, db: Session = Depends(get_db)):
+def update_rule(rule_id: int, body: RuleUpdate, db: Session = Depends(get_db),
+                user: dict = Depends(require_role("admin"))):
     r = db.query(ControlRule).filter(ControlRule.id == rule_id).first()
     if r is None:
         raise HTTPException(status_code=404, detail="规则不存在")
@@ -54,7 +56,8 @@ def update_rule(rule_id: int, body: RuleUpdate, db: Session = Depends(get_db)):
 
 
 @router.delete("/{rule_id}")
-def delete_rule(rule_id: int, db: Session = Depends(get_db)):
+def delete_rule(rule_id: int, db: Session = Depends(get_db),
+                user: dict = Depends(require_role("admin"))):
     r = db.query(ControlRule).filter(ControlRule.id == rule_id).first()
     if r is None:
         raise HTTPException(status_code=404, detail="规则不存在")

@@ -42,3 +42,23 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer)
     except ValueError:
         raise HTTPException(status_code=401, detail="invalid token")
     return {"role": role, "username": username}
+
+
+def require_role(*roles: str):
+    """角色门控依赖：先过 get_current_user（未登录 401），角色不符 403。
+
+    角色分工按实验一需求规格说明书：学生只读；教师做课堂操作（确认告警、
+    手动补签、情景模式、手动控制）；管理员在教师操作之外另管设备增删改与
+    规则增删改（含启用/停用）。GET 只读接口只要求登录，不挂角色校验。
+    token 仍是 demo- 前缀的原型级实现，不改 token 机制。
+    """
+
+    def checker(user: dict = Depends(get_current_user)):
+        if user["role"] not in roles:
+            raise HTTPException(
+                status_code=403,
+                detail="无权操作：需要角色 " + "/".join(roles),
+            )
+        return user
+
+    return checker

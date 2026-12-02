@@ -18,7 +18,7 @@
       <p class="muted small" v-if="loading">正在加载告警…</p>
       <p class="muted small" v-else-if="!alarms.length">暂无告警</p>
       <table class="table" v-else>
-        <thead><tr><th>时间</th><th>等级</th><th>类型</th><th>内容</th><th>状态</th><th>操作</th></tr></thead>
+        <thead><tr><th>时间</th><th>等级</th><th>类型</th><th>内容</th><th>状态</th><th v-if="canAck">操作</th></tr></thead>
         <tbody>
           <tr v-for="a in alarms" :key="a.id" :class="'lv-' + (a.level || 'info')">
             <td>{{ fmtTime(a.ts || a.created_at || a.time) }}</td>
@@ -26,7 +26,7 @@
             <td>{{ a.type || '—' }}</td>
             <td>{{ a.message || a.content || '—' }}</td>
             <td>{{ isAcked(a) ? '已确认' : '未确认' }}</td>
-            <td><button v-if="!isAcked(a)" class="btn btn-sm btn-primary" @click="ack(a)">确认</button></td>
+            <td v-if="canAck"><button v-if="!isAcked(a)" class="btn btn-sm btn-primary" @click="ack(a)">确认</button></td>
           </tr>
         </tbody>
       </table>
@@ -36,13 +36,15 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { get, patch, asArray, showError } from '../api.js'
+import { get, patch, asArray, showError, canOperate } from '../api.js'
 
 const alarms = ref([])
 const err = ref('')
 const loading = ref(false)
 const level = ref('')
 const onlyUnacked = ref(false)
+// 告警确认是课堂操作（实验一 UC06：管理员、教师），学生只读，不显示确认按钮
+const canAck = canOperate()
 
 function levelLabel(l) { return l === 'critical' ? '严重' : l === 'warning' ? '警告' : '提示' }
 function isAcked(a) { return a.ack === true || a.acked === true || a.acknowledged === true || a.status === 'acked' || a.status === '已确认' }

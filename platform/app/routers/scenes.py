@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from .. import mqtt_sub
-from ..auth import get_current_user
+from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..models import ControlLog, SceneMode
 from ..schemas import ok
@@ -21,7 +21,8 @@ def list_scenes(db: Session = Depends(get_db)):
 
 
 @router.post("/{scene_id}/apply")
-def apply_scene(scene_id: int, db: Session = Depends(get_db)):
+def apply_scene(scene_id: int, db: Session = Depends(get_db),
+                user: dict = Depends(require_role("teacher", "admin"))):
     s = db.query(SceneMode).filter(SceneMode.id == scene_id).first()
     if s is None:
         raise HTTPException(status_code=404, detail="情景不存在")

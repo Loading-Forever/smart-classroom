@@ -62,7 +62,7 @@
           <li v-for="d in actuators" :key="d.key">
             <span class="dev-name">{{ d.label }}</span>
             <span class="badge" :class="d.on ? 'on' : 'off'">{{ d.on ? '开' : '关' }}</span>
-            <button class="btn btn-sm" @click="control(d, d.on ? 'off' : 'on')" :disabled="d.busy">
+            <button v-if="canControl" class="btn btn-sm" @click="control(d, d.on ? 'off' : 'on')" :disabled="d.busy">
               {{ d.busy ? '执行中…' : d.on ? '关 闭' : '开 启' }}
             </button>
           </li>
@@ -87,7 +87,10 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import * as echarts from 'echarts'
-import { get, post, asArray, showError } from '../api.js'
+import { get, post, asArray, showError, canOperate } from '../api.js'
+
+// 手动开关执行器是课堂操作（实验一 UC07：任课教师），学生只读，不显示开关按钮
+const canControl = canOperate()
 
 const latest = ref({})
 const occupancy = ref(null)

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from .. import mqtt_sub
-from ..auth import get_current_user
+from ..auth import get_current_user, require_role
 from ..database import get_db
 from ..models import ControlLog
 from ..schemas import ControlRequest, ok
@@ -20,7 +20,8 @@ router = APIRouter(prefix="/api/control", tags=["control"],
 
 
 @router.post("")
-def control(body: ControlRequest, db: Session = Depends(get_db)):
+def control(body: ControlRequest, db: Session = Depends(get_db),
+            user: dict = Depends(require_role("teacher", "admin"))):
     ts = datetime.now().isoformat(timespec="seconds")
     log = ControlLog(device=body.device, action=body.action,
                      params=json.dumps(body.params or {}, ensure_ascii=False),

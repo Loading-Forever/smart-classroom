@@ -16,6 +16,13 @@ export function clearAuth() {
   localStorage.removeItem(USER_KEY)
 }
 
+// 角色门控：登录时 saveAuth 已把 role 存进 localStorage（sc_user）。
+// 角色分工按实验一需求规格说明书：学生只读；教师做课堂操作（确认告警、
+// 手动补签、情景模式、手动控制）；管理员在教师操作之外另管设备与规则增删改。
+export function currentRole() { const u = getUser(); return (u && u.role) || '' }
+export function isAdmin() { return currentRole() === 'admin' }
+export function canOperate() { return currentRole() === 'admin' || currentRole() === 'teacher' }
+
 export async function api(path, { method = 'GET', body, params } = {}) {
   let url = path
   if (params) {

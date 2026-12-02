@@ -3,7 +3,7 @@
     <div class="page-head"><h2>设备管理</h2><span class="muted">教室 101 · 传感器与执行器</span></div>
     <p class="err" v-if="err">{{ err }}</p>
 
-    <div class="card">
+    <div class="card" v-if="admin">
       <h3>新增设备</h3>
       <form class="inline-form" @submit.prevent="addDevice">
         <input v-model="form.name" placeholder="设备名称（如 温湿度传感器-01）" required />
@@ -33,7 +33,7 @@
       <p class="muted small" v-if="loading">正在加载设备…</p>
       <p class="muted small" v-else-if="!devices.length">暂无设备</p>
       <table class="table" v-else>
-        <thead><tr><th>名称</th><th>代码</th><th>类型</th><th>位置</th><th>状态</th><th>最近上报</th><th>操作</th></tr></thead>
+        <thead><tr><th>名称</th><th>代码</th><th>类型</th><th>位置</th><th>状态</th><th>最近上报</th><th v-if="admin">操作</th></tr></thead>
         <tbody>
           <tr v-for="d in devices" :key="d.id">
             <td>{{ d.name }}</td>
@@ -42,7 +42,7 @@
             <td>{{ d.location || (d.room ? '教室 ' + d.room : '—') }}</td>
             <td><span class="badge" :class="statusClass(d)">{{ statusLabel(d) }}</span></td>
             <td>{{ fmtTime(d.last_seen || d.updated_at || d.last_report_at) }}</td>
-            <td><button class="btn btn-sm btn-danger" @click="removeDevice(d)">删除</button></td>
+            <td v-if="admin"><button class="btn btn-sm btn-danger" @click="removeDevice(d)">删除</button></td>
           </tr>
         </tbody>
       </table>
@@ -52,13 +52,15 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { get, post, del, asArray, showError } from '../api.js'
+import { get, post, del, asArray, showError, isAdmin } from '../api.js'
 
 const devices = ref([])
 const err = ref('')
 const loading = ref(false)
 const adding = ref(false)
 const form = ref({ name: '', code: '', category: 'sensor', kind: 'temp_humidity' })
+// 设备增删改只归管理员（实验一 UC02），教师与学生只读
+const admin = isAdmin()
 
 function typeLabel(t) {
   if (!t) return '—'
