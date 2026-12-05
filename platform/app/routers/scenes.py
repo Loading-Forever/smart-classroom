@@ -1,6 +1,7 @@
 """情景：GET /api/scenes、POST /api/scenes/{id}/apply（把情景的设备动作逐条经 MQTT 下发）。"""
 import json
-from datetime import datetime
+
+from ..beijing_time import now_beijing_iso
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -27,7 +28,7 @@ def apply_scene(scene_id: int, db: Session = Depends(get_db),
     if s is None:
         raise HTTPException(status_code=404, detail="情景不存在")
     actions = json.loads(s.params or "[]")
-    ts = datetime.now().isoformat(timespec="seconds")
+    ts = now_beijing_iso()
     log_ids = []
     for a in actions:
         log = ControlLog(device=a["device"], action=a["action"],

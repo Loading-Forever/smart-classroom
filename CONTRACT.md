@@ -8,7 +8,13 @@
 - 数据库：原型用 SQLite 文件 platform/data/smart_classroom.db；部署时只改 DSN 切 MySQL 8（字段与实验二设计一致）。
 - Python 一律用虚拟环境 ~/workspace/.venvs/smart-classroom/bin/python。
 
-## 1. MQTT 主题与消息格式（JSON，时间一律 ISO 8601 本地时间）
+## 1. MQTT 主题与消息格式（JSON，时间一律 ISO 8601 北京时间）
+
+> 时间口径（2026-12-05 时区修复）：全系统业务时间统一为北京时间
+> （Asia/Shanghai），与机器系统时区无关。网关与后端取时间一律走
+> `beijing_time.now_beijing()`（优先 zoneinfo，缺 tzdata 时回落固定 +8），
+> 课表时间按北京时间写。数据库 `created_at` 仍是 SQLite 的 `func.now()`
+> （UTC），仅作审计列，不参与业务时间比较。
 - `classroom/101/sensor/data`（网关 -> 平台，5 秒一条；后端订阅用通配 `classroom/+/sensor/data`，以便冒烟测试用隔离房间 102 发数而不污染 101 的分钟桶，网关只发 101）：
   {"room":"101","ts":"2026-12-02T08:00:00","temperature":22.5,"humidity":45.0,"light":520,"co2":780,"occupancy":12,"smoke":false,"replayed":false}
   字段含义：温度℃、湿度%RH、光照 lux、CO2 ppm、在室人数、烟雾布尔；replayed=true 表示断网后补传。

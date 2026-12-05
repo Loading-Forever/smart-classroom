@@ -24,6 +24,7 @@ import time
 from datetime import datetime
 
 try:
+    from .beijing_time import now_beijing, now_beijing_iso
     from .device_control import DeviceControl
     from .face_match import AttendanceSimulator
     from .focus_sim import FocusSim
@@ -37,6 +38,7 @@ try:
     from .self_check import run_self_check
     from .sensor_sim import SensorSim
 except ImportError:  # 直接 python gateway/main.py 运行时
+    from beijing_time import now_beijing, now_beijing_iso
     from device_control import DeviceControl
     from face_match import AttendanceSimulator
     from focus_sim import FocusSim
@@ -63,7 +65,7 @@ def setup_logging():
 
 
 def _now_iso():
-    return datetime.now().isoformat(timespec="seconds")
+    return now_beijing_iso()
 
 
 class Gateway:
@@ -230,7 +232,7 @@ class Gateway:
 
                 # 1) 采集
                 reading = self.sim.next_reading(interval_s=self.interval)
-                self._last_reading_at = datetime.now()
+                self._last_reading_at = now_beijing()
                 # 2) 规则引擎（本地跑，不依赖 broker）；
                 #    duration 计时用数据自带时间戳，不用网关处理时钟
                 try:
@@ -262,7 +264,7 @@ class Gateway:
 
                 # 4) 课前准备调度
                 if self.enable_prep:
-                    now = datetime.now()
+                    now = now_beijing()
                     for cls in check_due(self.classes, now, self.prep_min, self.prepared):
                         check = run_self_check(self.mqtt.is_connected(),
                                                self._last_reading_at,

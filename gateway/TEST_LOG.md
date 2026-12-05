@@ -282,3 +282,8 @@ $ python -m gateway.face_match --once
 5. ~~pre_scheduler 与 face_match 的整点联调未做~~ **已补（2026-12-01 优化）**：脚本化整点联调 `~/workspace/.build/integration_run2.sh`：S1 用生产默认值 PREP=20 分钟验证课前 20 分钟触发（含课前自检）；S2 用演示加速验证考勤窗口 5 分钟、每 30 秒 1 条。结果见优化清单。
 6. **告警确认后界面不刷新（优化期新发现，已修复）**：前端 `Alarms.vue` 的 `isAcked` 只认 `acked` 字段，API 返回的是 `ack` 字段，确认成功后界面仍显示“未确认”和确认按钮。修法：`isAcked` 补上 `a.ack === true` 判定。验证（2026-12-01 13:37–13:38）：先用 API 确认 13:34:43 的告警，再在浏览器上点掉 13:32:50 的告警，两条最终都显示已确认、确认按钮消失；截图 11-alarms-acked.png、12-alarms-all-acked.png。
 7. **最终干净回归（2026-12-01 13:41–13:45）**：停全部进程、删两个库、`bash scripts/start_all.sh` + 前端从头启动。health ok（broker_connected true）；teacher 登录成功；/api/sensor/latest 有分钟聚合数据（13:42 分钟桶，温度均值 22.06℃、CO2 806.9ppm）；设备 10 条；规则 6 条（R1–R4 迟滞 50/50/1/1、R5 grace=2）；前端 200；`gateway/test_rule_engine.py` 6 项通过。`platform/smoke_test.py`（须在 platform/ 目录下跑）第一次跑 16/18：第 3 项的 2 个断言失败，原因是测试往 101 房发数、网关同时往同一分钟桶写数，样本数被污染（不是产品问题，是测试设计问题）；修法：后端传感器订阅改通配 `classroom/+/sensor/data` 并补 `_topic_match` 主题匹配，测试改用隔离房间 102；重跑 18/18 全部通过。注意：第一次修只改了订阅没改消息路由（`_HANDLERS.get(msg.topic)` 精确匹配把 102 消息丢了），4 项全失败，补了主题匹配才通过——改动要连路由一起改。
+
+## 7. 时区修复验证（2026-12-05，Morais）
+- 根因：网关用 naive datetime.now()，VM 系统时区 Etc/UTC，课表按北京时间写 → 12-05 07:40 准备、08:00 考勤均未触发（按 UTC 要到 15:40/16:00）。
+- 修复：新增 gateway/beijing_time.py 与 platform/app/beijing_time.py（ZoneInfo Asia/Shanghai，缺 tzdata 时回落固定 +8）；网关（传感器/考勤/专注度/主循环/自检）与后端（MQTT 入库、手动控制/补签/确认/情景的时间戳、设备 updated_at）业务时间一律走 now_beijing()；integration_check.sh 临时课与 TODAY 也按北京时间算；CONTRACT.md 写明时间口径。数据库 created_at 仍为 SQLite func.now()（UTC），仅作审计列。
+- 单元核查（2026-12-05 19:00）：now_beijing() 与 UTC 相差恰好 8 小时；check_due 在北京时间 07:40 返回 08:00 编译原理课，同一时刻按 UTC 时钟（前一日 23:40）返回空——复现并修复了失败场景；传感器 ts 为北京时间；规则引擎回归 6/6 通过。

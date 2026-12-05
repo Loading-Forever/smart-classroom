@@ -9,7 +9,11 @@ normal（默认）/ co2-high / light-low / smoke / empty。
 """
 import os
 import random
-from datetime import datetime
+
+try:
+    from .beijing_time import now_beijing
+except ImportError:  # 直接 python gateway/sensor_sim.py 运行时
+    from beijing_time import now_beijing
 
 ROOM = "101"
 
@@ -37,7 +41,7 @@ class SensorSim:
         self._tick = 0
 
     def next_reading(self, interval_s=5.0, now=None):
-        now = now or datetime.now()
+        now = now or now_beijing()
         self.elapsed_s += interval_s
         self._tick += 1
         rng = self.rng

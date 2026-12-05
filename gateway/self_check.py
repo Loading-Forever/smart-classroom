@@ -9,7 +9,12 @@
 自检通过与否都不影响准备动作的本地执行（准备不依赖 broker）；
 有问题时主循环经告警主题上报一条 warning 告警。
 """
-from datetime import datetime, timedelta
+from datetime import timedelta
+
+try:
+    from .beijing_time import now_beijing
+except ImportError:  # 直接 python gateway/self_check.py 运行时
+    from beijing_time import now_beijing
 
 ACTUATORS = ["light", "ac", "fresh_air", "projector", "curtain"]
 
@@ -24,7 +29,7 @@ def run_self_check(mqtt_connected, last_reading_at, rules_count, actuator_states
     }
     if not mqtt_connected:
         issues.append("MQTT 未连接")
-    if last_reading_at is None or datetime.now() - last_reading_at > timedelta(seconds=10):
+    if last_reading_at is None or now_beijing() - last_reading_at > timedelta(seconds=10):
         issues.append("传感器数据流中断（最近读数超过 10 秒）")
     else:
         items["sensor_stream"] = True

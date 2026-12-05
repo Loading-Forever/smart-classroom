@@ -1,5 +1,5 @@
 """告警：GET /api/alarms?level=&unacked=、PATCH /api/alarms/{id}/ack"""
-from datetime import datetime
+from ..beijing_time import now_beijing_iso
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -37,7 +37,7 @@ def ack_alarm(alarm_id: int, db: Session = Depends(get_db),
     if a is None:
         raise HTTPException(status_code=404, detail="告警不存在")
     a.ack = True
-    a.ack_at = datetime.now().isoformat(timespec="seconds")
+    a.ack_at = now_beijing_iso()
     db.commit()
     db.refresh(a)
     return ok(_out(a))

@@ -21,7 +21,7 @@ esac
 TMPD="$(pwd)/.integration-tmp"
 mkdir -p "$TMPD"
 TOKEN="demo-admin-admin"
-TODAY=$(date +%F)
+TODAY=$(TZ=Asia/Shanghai date +%F)
 
 bash scripts/stop_all.sh; sleep 2
 rm -f platform/data/smart_classroom.db gateway/data/buffer.db
@@ -37,9 +37,10 @@ cp gateway/schedule.json "$TMPD/schedule.json.bak"
 "$PY" -c "
 import json
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 p = 'gateway/schedule.json'
 d = json.load(open(p, encoding='utf-8'))
-n = datetime.now()
+n = datetime.now(ZoneInfo("Asia/Shanghai")).replace(tzinfo=None)
 s = (n + timedelta(minutes=21)).strftime('%H:%M')
 e = (n + timedelta(minutes=61)).strftime('%H:%M')
 d['classes'] = [c for c in d['classes'] if '整点联调' not in c.get('course','')]
@@ -64,9 +65,10 @@ pkill -f "gateway.mai[n]" 2>/dev/null || true; sleep 3
 "$PY" -c "
 import json
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 p = 'gateway/schedule.json'
 d = json.load(open(p, encoding='utf-8'))
-n = datetime.now()
+n = datetime.now(ZoneInfo("Asia/Shanghai")).replace(tzinfo=None)
 s = (n + timedelta(minutes=3)).strftime('%H:%M')
 e = (n + timedelta(minutes=43)).strftime('%H:%M')
 d['classes'] = [c for c in d['classes'] if '整点联调' not in c.get('course','')]

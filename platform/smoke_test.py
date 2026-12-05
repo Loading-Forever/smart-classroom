@@ -82,7 +82,14 @@ def mqtt_pub(topic, payload):
 
 
 def now_iso():
-    return datetime.now().isoformat(timespec="seconds")
+    """当前北京时间（与 app/beijing_time.py 同一口径；测试模拟网关发数）。"""
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("Asia/Shanghai")
+    except Exception:  # Windows 无 tzdata：回落固定 +8
+        from datetime import timedelta, timezone
+        tz = timezone(timedelta(hours=8))
+    return datetime.now(tz).replace(tzinfo=None).isoformat(timespec="seconds")
 
 
 def main():

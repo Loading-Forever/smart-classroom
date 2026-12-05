@@ -7,7 +7,10 @@
 明确声明：原型模拟分，不代表真实专注度测量；真实部署需结合
 抬头率、举手等视觉信号再做算法。
 """
-from datetime import datetime
+try:
+    from .beijing_time import now_beijing
+except ImportError:  # 直接 python gateway/focus_sim.py 运行时
+    from beijing_time import now_beijing
 
 WINDOW = 12  # 12 条读数 = 1 分钟
 
@@ -26,7 +29,7 @@ class FocusSim:
         self._window.clear()
         return {
             "room": "101",
-            "ts": ts or datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "ts": ts or now_beijing().strftime("%Y-%m-%d %H:%M:%S"),
             "focus_score": score,
             "basis": "occupancy_stability",
             "changes": changes,

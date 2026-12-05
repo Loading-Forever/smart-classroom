@@ -17,6 +17,7 @@ from datetime import datetime
 
 import paho.mqtt.client as mqtt
 
+from .beijing_time import now_beijing, now_beijing_iso
 from .database import new_session
 from .models import (AlarmRecord, AttendanceRecord, ControlLog, ControlRule,
                      Device, FocusRecord, OccupancyRecord, SensorData)
@@ -42,7 +43,7 @@ broker_connected = False
 
 
 def _now_iso():
-    return datetime.now().isoformat(timespec="seconds")
+    return now_beijing_iso()
 
 
 def _minute_bucket(ts: str) -> str:
@@ -53,7 +54,7 @@ def _minute_bucket(ts: str) -> str:
             return ts[:16]
     except ValueError:
         pass
-    return datetime.now().strftime("%Y-%m-%dT%H:%M")
+    return now_beijing().strftime("%Y-%m-%dT%H:%M")
 
 
 # ---------------------------------------------------------------- 入库处理
@@ -79,7 +80,7 @@ def _sync_sensor_devices(db, payload: dict):
         if dev is not None:
             dev.state = state
             # 即使 state 未变（如烟雾持续 off），本次上报时间也要刷新
-            dev.updated_at = datetime.now()
+            dev.updated_at = now_beijing()
 
 
 def _handle_sensor(payload: dict):
@@ -192,7 +193,7 @@ def _handle_control_result(payload: dict):
                 dev.state = "on"
             elif action == "off":
                 dev.state = "off"
-            dev.updated_at = datetime.now()
+            dev.updated_at = now_beijing()
         db.commit()
     except Exception:
         db.rollback()

@@ -12,6 +12,11 @@ import logging
 import random
 from datetime import datetime, timedelta
 
+try:
+    from .beijing_time import now_beijing, now_beijing_iso
+except ImportError:  # 直接 python gateway/face_match.py 运行时
+    from beijing_time import now_beijing, now_beijing_iso
+
 from .mqtt_client import GatewayMQTT, TOPIC_ATTENDANCE
 
 log = logging.getLogger("gateway.face")
@@ -27,7 +32,7 @@ def make_event(rng=None):
     result = "failed" if rng.random() < 0.05 else "matched"
     return {"student_label": label, "result": result,
             "confidence": confidence,
-            "ts": datetime.now().isoformat(timespec="seconds")}
+            "ts": now_beijing_iso()}
 
 
 class AttendanceSimulator:
@@ -39,7 +44,7 @@ class AttendanceSimulator:
         self._last_emit = None
 
     def tick(self, now=None):
-        now = now or datetime.now()
+        now = now or now_beijing()
         for cls in self.classes:
             try:
                 start = datetime.strptime(f"{cls['date']} {cls['start']}", "%Y-%m-%d %H:%M")

@@ -1,5 +1,5 @@
 """考勤：GET /api/attendance?date=、POST /api/attendance/manual（教师手动补签）。"""
-from datetime import datetime
+from ..beijing_time import now_beijing_iso
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -27,7 +27,7 @@ def list_attendance(date: str = Query(None), db: Session = Depends(get_db)):
 @router.post("/manual")
 def manual_attendance(body: AttendanceManualRequest, db: Session = Depends(get_db),
                       user: dict = Depends(require_role("teacher", "admin"))):
-    ts = datetime.now().isoformat(timespec="seconds")
+    ts = now_beijing_iso()
     r = AttendanceRecord(student_label=body.student_label, result=body.result,
                          confidence=body.confidence, source="manual",
                          date=ts[:10], ts=ts)

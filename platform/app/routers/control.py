@@ -4,7 +4,8 @@ status=pending，返回 log id；执行结果由 mqtt_sub 收到 control/result 
 对应 log 置为 done/failed。
 """
 import json
-from datetime import datetime
+
+from ..beijing_time import now_beijing_iso
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
@@ -22,7 +23,7 @@ router = APIRouter(prefix="/api/control", tags=["control"],
 @router.post("")
 def control(body: ControlRequest, db: Session = Depends(get_db),
             user: dict = Depends(require_role("teacher", "admin"))):
-    ts = datetime.now().isoformat(timespec="seconds")
+    ts = now_beijing_iso()
     log = ControlLog(device=body.device, action=body.action,
                      params=json.dumps(body.params or {}, ensure_ascii=False),
                      source="manual", rule_id=None, status="pending", ts=ts)

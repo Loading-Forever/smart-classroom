@@ -40,6 +40,8 @@ def check_due(classes, now, prep_min, prepared):
     """返回到点且尚未准备过的课。prepared 为已准备过的课 key 集合（原地更新）。
 
     课 key：f"{date} {start}-{course}"。触发窗口：[start-prep, start)。
+    now 必须是北京时间墙钟时间（gateway/beijing_time.py 的 now_beijing()），
+    课表时间按北京时间写；机器系统时区是什么不影响比较。
     """
     due = []
     for cls in classes:
