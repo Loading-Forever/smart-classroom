@@ -40,7 +40,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 p = 'gateway/schedule.json'
 d = json.load(open(p, encoding='utf-8'))
-n = datetime.now(ZoneInfo("Asia/Shanghai")).replace(tzinfo=None)
+n = datetime.now(ZoneInfo('Asia/Shanghai')).replace(tzinfo=None)
 s = (n + timedelta(minutes=21)).strftime('%H:%M')
 e = (n + timedelta(minutes=61)).strftime('%H:%M')
 d['classes'] = [c for c in d['classes'] if '整点联调' not in c.get('course','')]
@@ -68,7 +68,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 p = 'gateway/schedule.json'
 d = json.load(open(p, encoding='utf-8'))
-n = datetime.now(ZoneInfo("Asia/Shanghai")).replace(tzinfo=None)
+n = datetime.now(ZoneInfo('Asia/Shanghai')).replace(tzinfo=None)
 s = (n + timedelta(minutes=3)).strftime('%H:%M')
 e = (n + timedelta(minutes=43)).strftime('%H:%M')
 d['classes'] = [c for c in d['classes'] if '整点联调' not in c.get('course','')]
