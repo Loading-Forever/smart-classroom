@@ -6,8 +6,8 @@
         <router-link to="/">监控大屏</router-link>
         <router-link to="/devices" v-if="role !== 'student'">设备管理</router-link>
         <router-link to="/rules" v-if="role === 'admin'">规则配置</router-link>
-        <router-link to="/alarms">告警列表</router-link>
-        <router-link to="/attendance">考勤</router-link>
+        <router-link to="/alarms" v-if="role !== 'student'">告警列表</router-link>
+        <router-link to="/attendance" v-if="role !== 'student'">考勤</router-link>
       </nav>
       <div class="top-right">
         <span class="room">教室 101</span>
@@ -39,8 +39,8 @@ const roleLabel = computed(() => {
   return r === 'admin' ? '管理员' : r === 'teacher' ? '任课教师' : r === 'student' ? '学生' : (r || '')
 })
 
-// 导航按角色分工（实验一角色表）：学生只看大屏/告警/考勤；
-// 教师另看设备管理（只读）；规则配置只归管理员。
+// 导航按角色分工（实验一角色表；2026-12-07 用户要求学生端只看实时看板）：
+// 学生只看监控大屏；教师另看设备管理（只读）/告警/考勤；规则配置只归管理员。
 const role = computed(() => (user.value && user.value.role) || '')
 
 function tick() {

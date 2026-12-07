@@ -1,12 +1,45 @@
 <template>
   <div>
     <div class="page-head">
-      <h2>监控大屏 · 教室 101</h2>
+      <h2>{{ isStudent ? '教室 101 · 环境实时看板' : '监控大屏 · 教室 101' }}</h2>
       <span class="muted" v-if="latestTs">最新数据：{{ latestTs }}（每 2 秒刷新）</span>
       <span class="muted" v-else>正在加载传感器数据…</span>
     </div>
     <p class="err" v-if="err">{{ err }}</p>
 
+    <!-- 学生端：实时看板——只看 4 个核心数值；设备状态是次要小字，放卡片下面 -->
+    <div v-if="isStudent">
+      <div class="env-status" :class="{ alert: envStatusAlert }">{{ envStatus }}</div>
+      <div class="cards board">
+        <div class="card stat" :class="{ alert: tempAlert }">
+          <div class="stat-label">温度</div>
+          <div class="stat-value">{{ fmt1(temp) }} <span class="unit">°C</span></div>
+          <div class="stat-note">正常范围 18–26°C</div>
+        </div>
+        <div class="card stat">
+          <div class="stat-label">湿度</div>
+          <div class="stat-value">{{ fmt1(humidity) }} <span class="unit">%RH</span></div>
+          <div class="stat-note">相对湿度</div>
+        </div>
+        <div class="card stat" :class="{ alert: lightAlert }">
+          <div class="stat-label">光照</div>
+          <div class="stat-value">{{ fmt1(light) }} <span class="unit">lux</span></div>
+          <div class="stat-note">低于 300 lux 触发开灯规则</div>
+        </div>
+        <div class="card stat" :class="{ alert: co2Alert }">
+          <div class="stat-label">CO₂</div>
+          <div class="stat-value">{{ fmt1(co2) }} <span class="unit">ppm</span></div>
+          <div class="stat-note">超过 1000 ppm 告警</div>
+        </div>
+      </div>
+      <div class="card board-devices">
+        <span>设备状态：</span>
+        <span v-if="!actuators.length" class="muted">暂无执行器数据</span>
+        <span v-for="d in actuators" :key="d.key" class="dev-state">{{ d.label }} <b :class="d.on ? 'on' : 'off'">{{ d.on ? '开' : '关' }}</b></span>
+      </div>
+    </div>
+
+    <div v-else>
     <!-- 当前值卡片：后端返回分钟级聚合 {avg,min,max}，取 avg 展示；无人/烟雾另取 -->
     <div class="cards">
       <div class="card stat" :class="{ alert: tempAlert }">
@@ -76,10 +109,31 @@
             <span class="alarm-level">{{ levelLabel(a.level) }}</span>
             <span class="alarm-msg">{{ a.message || a.content || a.type }}</span>
             <span class="alarm-time">{{ fmtTime(a.ts || a.created_at || a.time) }}</span>
+            <button v-if="isTeacher" class="btn btn-sm btn-primary" @click="ackAlarm(a)">确认</button>
           </li>
         </ul>
         <router-link class="link" to="/alarms">查看全部告警 →</router-link>
       </div>
+    </div>
+
+    <!-- 教师端：今日考勤（只给教师；管理员大屏保持原样） -->
+    <div class="card" v-if="isTeacher">
+      <h3>今日考勤</h3>
+      <p>已出勤 {{ attMatched }} 人 · 识别失败 {{ attFailed }} 人</p>
+      <p class="muted small" v-if="!attendanceToday.length">今天暂无考勤记录</p>
+      <table class="table" v-else>
+        <thead><tr><th>时间</th><th>学生标签</th><th>结果</th><th>置信度</th></tr></thead>
+        <tbody>
+          <tr v-for="(r, i) in attendanceToday.slice(0, 5)" :key="r.id || i">
+            <td>{{ fmtTime(r.ts || r.time || r.created_at) }}</td>
+            <td>{{ r.student_label || r.student || '—' }}</td>
+            <td>{{ r.result === 'matched' ? '识别成功' : (r.result || '—') }}</td>
+            <td>{{ r.confidence !== undefined && r.confidence !== null ? (Math.round(r.confidence * 100) + '%') : '—' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <router-link class="link" to="/attendance">去考勤页补签 →</router-link>
+    </div>
     </div>
   </div>
 </template>
@@ -87,10 +141,15 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import * as echarts from 'echarts'
-import { get, post, asArray, showError, canOperate } from '../api.js'
+import { get, post, patch, asArray, showError, canOperate, currentRole } from '../api.js'
 
 // 手动开关执行器是课堂操作（实验一 UC07：任课教师），学生只读，不显示开关按钮
 const canControl = canOperate()
+
+// 大屏按角色分流（2026-12-07 用户要求）：学生只看实时看板（4 个核心数值）；
+// 教师在大屏上另看今日考勤与告警确认；管理员大屏保持原样。
+const isStudent = currentRole() === 'student'
+const isTeacher = currentRole() === 'teacher'
 
 const latest = ref({})
 const occupancy = ref(null)
@@ -127,6 +186,26 @@ const co2Alert = computed(() => co2.value !== null && co2.value > 1000)
 const lightAlert = computed(() => light.value !== null && light.value < 300)
 const smokeAlert = computed(() => smoke.value === true)
 
+// 学生看板总体状态：只由已有阈值推导，不加新接口
+const envStatus = computed(() => {
+  if (smokeAlert.value) return '烟雾告警，请立即告知老师'
+  if (co2Alert.value) return 'CO₂ 偏高'
+  if (tempAlert.value) return '温度偏离舒适范围'
+  if (lightAlert.value) return '光照偏暗'
+  return '环境正常'
+})
+const envStatusAlert = computed(() => smokeAlert.value || co2Alert.value || tempAlert.value || lightAlert.value)
+
+// 教师端今日考勤（调考勤列表接口取当天记录；不加新接口）
+const attendanceToday = ref([])
+const attMatched = computed(() => attendanceToday.value.filter((r) => r.result === 'matched').length)
+const attFailed = computed(() => attendanceToday.value.filter((r) => r.result && r.result !== 'matched').length)
+function todayStr() {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
 function fmt1(v) { return v === null || v === undefined ? '—' : Math.round(v * 10) / 10 }
 function fmtTime(v) {
   if (!v) return ''
@@ -148,13 +227,15 @@ function isOn(d) {
 
 async function refresh() {
   try {
-    const [lat, hist, devs, al, occ, foc] = await Promise.allSettled([
+    const [lat, hist, devs, al, occ, foc, att] = await Promise.allSettled([
       get('/api/sensor/latest', { room: '101' }),
       get('/api/sensor/history', { room: '101', minutes: 60 }),
       get('/api/devices'),
       get('/api/alarms', { unacked: true }),
       get('/api/occupancy/latest', { room: '101' }),
       get('/api/focus/latest', { room: '101' }),
+      // 今日考勤只给教师取；其他角色不发这条请求
+      isTeacher ? get('/api/attendance', { date: todayStr() }) : Promise.resolve(null),
     ])
     if (lat.status === 'fulfilled') latest.value = lat.value || {}
     if (hist.status === 'fulfilled') updateChart(asArray(hist.value))
@@ -185,6 +266,7 @@ async function refresh() {
     if (foc.status === 'fulfilled' && foc.value && typeof foc.value.focus_score === 'number') {
       focusScore.value = foc.value.focus_score
     }
+    if (att.status === 'fulfilled' && att.value) attendanceToday.value = asArray(att.value)
     const failed = [lat, hist, devs, al, occ].filter((r) => r.status === 'rejected')
     err.value = failed.length ? ('部分数据加载失败：' + failed.map((r) => r.reason.message).join('；')) : ''
   } catch (e) {
@@ -228,7 +310,16 @@ async function control(d, action) {
   }
 }
 
-onMounted(() => {
+// 教师端大屏上的告警 inline 确认（与 Alarms.vue 同一个接口；确认后该条从列表消失）
+async function ackAlarm(a) {
+  try {
+    await patch(`/api/alarms/${a.id}/ack`)
+    alarms.value = alarms.value.filter((x) => x.id !== a.id)
+  } catch (e) { showError(e) }
+}
+
+// 趋势图只给非学生角色初始化（学生端没有趋势图，chartEl 不存在时 init 会抛错）
+function initChart() {
   chart = echarts.init(chartEl.value)
   chart.setOption({
     tooltip: { trigger: 'axis' },
@@ -246,6 +337,10 @@ onMounted(() => {
     ],
   })
   window.addEventListener('resize', () => chart && chart.resize())
+}
+
+onMounted(() => {
+  if (!isStudent) initChart()
   refresh()
   timer = setInterval(refresh, 2000)
 })
