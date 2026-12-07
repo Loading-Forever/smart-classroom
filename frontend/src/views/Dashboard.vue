@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="page-head">
-      <h2>{{ isStudent ? '教室 101 · 环境实时看板' : '监控大屏 · 教室 101' }}</h2>
+      <h2>{{ isStudent ? '教室 101 · 环境实时看板' : isTeacher ? '授课大屏 · 教室 101' : '监控大屏 · 教室 101' }}</h2>
       <span class="muted" v-if="latestTs">最新数据：{{ latestTs }}（每 2 秒刷新）</span>
       <span class="muted" v-else>正在加载传感器数据…</span>
     </div>
@@ -39,7 +39,82 @@
       </div>
     </div>
 
+    <!-- 教师端：授课大屏——讲课时在讲台屏上用，一眼能看、一点能按；布局与管理员监控大屏不同 -->
+    <div v-else-if="isTeacher">
+      <div class="env-status" :class="{ alert: envStatusAlert }">{{ envStatus }}</div>
+      <div class="cards board">
+        <div class="card stat" :class="{ alert: tempAlert }">
+          <div class="stat-label">温度</div>
+          <div class="stat-value">{{ fmt1(temp) }} <span class="unit">°C</span></div>
+          <div class="stat-note">正常范围 18–26°C</div>
+        </div>
+        <div class="card stat">
+          <div class="stat-label">湿度</div>
+          <div class="stat-value">{{ fmt1(humidity) }} <span class="unit">%RH</span></div>
+          <div class="stat-note">相对湿度</div>
+        </div>
+        <div class="card stat" :class="{ alert: lightAlert }">
+          <div class="stat-label">光照</div>
+          <div class="stat-value">{{ fmt1(light) }} <span class="unit">lux</span></div>
+          <div class="stat-note">低于 300 lux 触发开灯规则</div>
+        </div>
+        <div class="card stat" :class="{ alert: co2Alert }">
+          <div class="stat-label">CO₂</div>
+          <div class="stat-value">{{ fmt1(co2) }} <span class="unit">ppm</span></div>
+          <div class="stat-note">超过 1000 ppm 告警</div>
+        </div>
+      </div>
+      <div class="two-col">
+        <div class="card">
+          <h3>课堂控制</h3>
+          <p class="muted small" v-if="!actuators.length">暂无执行器数据</p>
+          <ul class="device-list">
+            <li v-for="d in actuators" :key="d.key">
+              <span class="dev-name">{{ d.label }}</span>
+              <span class="badge" :class="d.on ? 'on' : 'off'">{{ d.on ? '开' : '关' }}</span>
+              <button v-if="canControl" class="btn btn-sm" @click="control(d, d.on ? 'off' : 'on')" :disabled="d.busy">
+                {{ d.busy ? '执行中…' : d.on ? '关 闭' : '开 启' }}
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div class="stack">
+          <div class="card">
+            <h3>最新告警（未确认，前 5 条）</h3>
+            <p class="muted small" v-if="!alarms.length">暂无未确认告警</p>
+            <ul class="alarm-list">
+              <li v-for="a in alarms" :key="a.id" :class="'lv-' + (a.level || 'info')">
+                <span class="alarm-level">{{ levelLabel(a.level) }}</span>
+                <span class="alarm-msg">{{ a.message || a.content || a.type }}</span>
+                <span class="alarm-time">{{ fmtTime(a.ts || a.created_at || a.time) }}</span>
+                <button v-if="isTeacher" class="btn btn-sm btn-primary" @click="ackAlarm(a)">确认</button>
+              </li>
+            </ul>
+            <router-link class="link" to="/alarms">查看全部告警 →</router-link>
+          </div>
+          <div class="card">
+            <h3>今日考勤</h3>
+            <p>已出勤 {{ attMatched }} 人 · 识别失败 {{ attFailed }} 人</p>
+            <p class="muted small" v-if="!attendanceToday.length">今天暂无考勤记录</p>
+            <table class="table" v-else>
+              <thead><tr><th>时间</th><th>学生标签</th><th>结果</th><th>置信度</th></tr></thead>
+              <tbody>
+                <tr v-for="(r, i) in attendanceToday.slice(0, 5)" :key="r.id || i">
+                  <td>{{ fmtTime(r.ts || r.time || r.created_at) }}</td>
+                  <td>{{ r.student_label || r.student || '—' }}</td>
+                  <td>{{ r.result === 'matched' ? '识别成功' : (r.result || '—') }}</td>
+                  <td>{{ r.confidence !== undefined && r.confidence !== null ? (Math.round(r.confidence * 100) + '%') : '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <router-link class="link" to="/attendance">去考勤页补签 →</router-link>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div v-else>
+    <!-- 管理员：监控大屏保持原样 -->
     <!-- 当前值卡片：后端返回分钟级聚合 {avg,min,max}，取 avg 展示；无人/烟雾另取 -->
     <div class="cards">
       <div class="card stat" :class="{ alert: tempAlert }">
@@ -116,24 +191,6 @@
       </div>
     </div>
 
-    <!-- 教师端：今日考勤（只给教师；管理员大屏保持原样） -->
-    <div class="card" v-if="isTeacher">
-      <h3>今日考勤</h3>
-      <p>已出勤 {{ attMatched }} 人 · 识别失败 {{ attFailed }} 人</p>
-      <p class="muted small" v-if="!attendanceToday.length">今天暂无考勤记录</p>
-      <table class="table" v-else>
-        <thead><tr><th>时间</th><th>学生标签</th><th>结果</th><th>置信度</th></tr></thead>
-        <tbody>
-          <tr v-for="(r, i) in attendanceToday.slice(0, 5)" :key="r.id || i">
-            <td>{{ fmtTime(r.ts || r.time || r.created_at) }}</td>
-            <td>{{ r.student_label || r.student || '—' }}</td>
-            <td>{{ r.result === 'matched' ? '识别成功' : (r.result || '—') }}</td>
-            <td>{{ r.confidence !== undefined && r.confidence !== null ? (Math.round(r.confidence * 100) + '%') : '—' }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <router-link class="link" to="/attendance">去考勤页补签 →</router-link>
-    </div>
     </div>
   </div>
 </template>
@@ -147,7 +204,8 @@ import { get, post, patch, asArray, showError, canOperate, currentRole } from '.
 const canControl = canOperate()
 
 // 大屏按角色分流（2026-12-07 用户要求）：学生只看实时看板（4 个核心数值）；
-// 教师在大屏上另看今日考勤与告警确认；管理员大屏保持原样。
+// 教师是授课大屏——讲课时在讲台屏上用，大数字 + 课堂控制 + 告警确认 + 今日考勤，
+// 布局与管理员监控大屏不同（管理员：7 张小卡片 + 趋势图 + 执行器/告警两列，保持原样）。
 const isStudent = currentRole() === 'student'
 const isTeacher = currentRole() === 'teacher'
 
@@ -318,7 +376,7 @@ async function ackAlarm(a) {
   } catch (e) { showError(e) }
 }
 
-// 趋势图只给非学生角色初始化（学生端没有趋势图，chartEl 不存在时 init 会抛错）
+// 趋势图只给管理员初始化（学生端没有趋势图、教师授课大屏也不要趋势图，chartEl 不存在时 init 会抛错）
 function initChart() {
   chart = echarts.init(chartEl.value)
   chart.setOption({
@@ -340,7 +398,7 @@ function initChart() {
 }
 
 onMounted(() => {
-  if (!isStudent) initChart()
+  if (!isStudent && !isTeacher) initChart()
   refresh()
   timer = setInterval(refresh, 2000)
 })
