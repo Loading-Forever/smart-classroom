@@ -13,3 +13,4 @@ logs-*.txt
 .pid-broker
 .pid-backend
 .pid-gateway
+.pid-frontend
