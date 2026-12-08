@@ -3,6 +3,18 @@
 选题：物联网边缘计算平台（第 7 题），场景：智慧教室，演示 1 间教室（101）。
 架构：边缘设备层 / 网络通信层（MQTT）/ 平台服务层 / 应用层；核心模型“设备-数据-规则”。
 
+## 界面预览
+教师端授课大屏（讲台智慧屏幕）：环境状态、课堂控制、最新告警与今日考勤。
+
+![教师端授课大屏](docs/images/teacher-board.png)
+
+学生端实时看板：只读展示当前环境与设备状态。
+
+![学生端实时看板](docs/images/student-board.png)
+
+## 系统部署
+![部署图](docs/images/deployment.png)
+
 ## 目录结构
 - `gateway/` 网关端（Python）：传感器模拟、规则引擎、MQTT 客户端、本地缓冲与断网自治、课前准备调度、考勤模拟、专注度模拟、课前自检；`gateway/test_rule_engine.py` 为规则引擎回归测试（迟滞、容错、时间戳计时）
 - `platform/` 平台后端（FastAPI + SQLAlchemy）：REST API、MQTT 订阅入库、规则配置、告警、考勤、专注度查询；`platform/smoke_test.py` 为后端冒烟测试
