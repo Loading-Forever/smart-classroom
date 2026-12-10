@@ -1,0 +1,655 @@
+{
+  "tester": "殷子祺 (paynemary603)",
+  "timestamp": "2026-12-10T19:06:55.975382+08:00",
+  "base": "http://smart-classroom-exp4-yzq.northcentralus.cloudapp.azure.com",
+  "summary": {
+    "total": 34,
+    "pass": 31,
+    "fail": 3
+  },
+  "perf_health": {
+    "samples": 30,
+    "error_rate": 0.0,
+    "p50": 564.5,
+    "p95": 6616.4,
+    "min": 496.5,
+    "max": 8892.9,
+    "avg": 1436.8
+  },
+  "records": [
+    {
+      "group": "G1 登录",
+      "item": "admin 正确账号",
+      "input": "admin/<pwd>",
+      "expect": "code=0 返回token",
+      "actual": "token=有",
+      "pass": true
+    },
+    {
+      "group": "G1 登录",
+      "item": "teacher 正确账号",
+      "input": "teacher/<pwd>",
+      "expect": "code=0 返回token",
+      "actual": "token=有",
+      "pass": true
+    },
+    {
+      "group": "G1 登录",
+      "item": "student 正确账号",
+      "input": "student/<pwd>",
+      "expect": "code=0 返回token",
+      "actual": "token=有",
+      "pass": true
+    },
+    {
+      "group": "G2 登录失败",
+      "item": "错误口令",
+      "input": "u='admin' p='wrong'",
+      "expect": "拒绝 401",
+      "actual": "http=200 code=401",
+      "pass": true
+    },
+    {
+      "group": "G2 登录失败",
+      "item": "空用户名",
+      "input": "u='' p='admin123'",
+      "expect": "拒绝 401",
+      "actual": "http=200 code=401",
+      "pass": true
+    },
+    {
+      "group": "G2 登录失败",
+      "item": "空口令",
+      "input": "u='admin' p=''",
+      "expect": "拒绝 401",
+      "actual": "http=200 code=401",
+      "pass": true
+    },
+    {
+      "group": "G2 登录失败",
+      "item": "未知用户",
+      "input": "u='ghost' p='x'",
+      "expect": "拒绝 401",
+      "actual": "http=200 code=401",
+      "pass": true
+    },
+    {
+      "group": "G2 登录失败",
+      "item": "缺 password 字段",
+      "input": "u=None p=None",
+      "expect": "拒绝 422",
+      "actual": "http=422 code=None",
+      "pass": true
+    },
+    {
+      "group": "G2 登录失败",
+      "item": "超长用户名(500字符)",
+      "input": "a*500",
+      "expect": "拒绝不崩",
+      "actual": "http=200 code=401",
+      "pass": true
+    },
+    {
+      "group": "G2 登录失败",
+      "item": "SQL注入串用户名",
+      "input": "admin' OR '1'='1",
+      "expect": "拒绝登录",
+      "actual": "http=200 code=401",
+      "pass": true
+    },
+    {
+      "group": "G2 登录失败",
+      "item": "错误 Content-Type",
+      "input": "text/plain",
+      "expect": "422 拒绝",
+      "actual": "http=422",
+      "pass": true
+    },
+    {
+      "group": "G3 缺陷",
+      "item": "用户名 ADMIN 大写变体",
+      "input": "ADMIN/admin123",
+      "expect": "应拒绝(code=401)",
+      "actual": "实际 code=0 登录成功",
+      "pass": false
+    },
+    {
+      "group": "G3 缺陷",
+      "item": "用户名 Admin 大写变体",
+      "input": "Admin/admin123",
+      "expect": "应拒绝(code=401)",
+      "actual": "实际 code=0 登录成功",
+      "pass": false
+    },
+    {
+      "group": "G3 缺陷",
+      "item": "用户名 aDmIn 大写变体",
+      "input": "aDmIn/admin123",
+      "expect": "应拒绝(code=401)",
+      "actual": "实际 code=0 登录成功",
+      "pass": false
+    },
+    {
+      "group": "G4 鉴权",
+      "item": "无token访问 /api/sensor/latest",
+      "input": "-",
+      "expect": "401",
+      "actual": "http=401",
+      "pass": true
+    },
+    {
+      "group": "G4 鉴权",
+      "item": "无token访问 /api/alarms",
+      "input": "-",
+      "expect": "401",
+      "actual": "http=401",
+      "pass": true
+    },
+    {
+      "group": "G4 鉴权",
+      "item": "无token访问 /api/devices",
+      "input": "-",
+      "expect": "401",
+      "actual": "http=401",
+      "pass": true
+    },
+    {
+      "group": "G4 鉴权",
+      "item": "无token访问 /api/rules",
+      "input": "-",
+      "expect": "401",
+      "actual": "http=401",
+      "pass": true
+    },
+    {
+      "group": "G4 鉴权",
+      "item": "伪造token 'abc'",
+      "input": "abc",
+      "expect": "401",
+      "actual": "http=401",
+      "pass": true
+    },
+    {
+      "group": "G4 鉴权",
+      "item": "伪造token 'demo-'",
+      "input": "demo-",
+      "expect": "401",
+      "actual": "http=401",
+      "pass": true
+    },
+    {
+      "group": "G4 鉴权",
+      "item": "伪造token 'demo-admin'",
+      "input": "demo-admin",
+      "expect": "401",
+      "actual": "http=401",
+      "pass": true
+    },
+    {
+      "group": "G4 鉴权",
+      "item": "伪造token 'Bearer x'",
+      "input": "Bearer x",
+      "expect": "401",
+      "actual": "http=401",
+      "pass": true
+    },
+    {
+      "group": "G5 权限",
+      "item": "学生创建规则",
+      "input": "student token",
+      "expect": "403",
+      "actual": "http=403",
+      "pass": true
+    },
+    {
+      "group": "G5 权限",
+      "item": "学生创建设备",
+      "input": "student token",
+      "expect": "403",
+      "actual": "http=403",
+      "pass": true
+    },
+    {
+      "group": "G5 权限",
+      "item": "教师创建设备",
+      "input": "teacher token",
+      "expect": "403",
+      "actual": "http=403",
+      "pass": true
+    },
+    {
+      "group": "G5 权限",
+      "item": "教师创建规则",
+      "input": "teacher token",
+      "expect": "403",
+      "actual": "http=403",
+      "pass": true
+    },
+    {
+      "group": "G5 权限",
+      "item": "学生读传感器(应可读)",
+      "input": "student token",
+      "expect": "200",
+      "actual": "http=200",
+      "pass": true
+    },
+    {
+      "group": "G5 权限",
+      "item": "教师读告警(应可读)",
+      "input": "teacher token",
+      "expect": "200",
+      "actual": "http=200",
+      "pass": true
+    },
+    {
+      "group": "G6 查询边界",
+      "item": "历史 minutes=-5",
+      "input": "/api/sensor/history?minutes=-5",
+      "expect": "200或422/400，不得500",
+      "actual": "http=422",
+      "pass": true
+    },
+    {
+      "group": "G6 查询边界",
+      "item": "历史 minutes=0",
+      "input": "/api/sensor/history?minutes=0",
+      "expect": "200或422/400，不得500",
+      "actual": "http=422",
+      "pass": true
+    },
+    {
+      "group": "G6 查询边界",
+      "item": "历史 minutes=99999",
+      "input": "/api/sensor/history?minutes=99999",
+      "expect": "200或422/400，不得500",
+      "actual": "http=422",
+      "pass": true
+    },
+    {
+      "group": "G6 查询边界",
+      "item": "考勤 非法日期",
+      "input": "/api/attendance?date=bad-date",
+      "expect": "200或422/400，不得500",
+      "actual": "http=200",
+      "pass": true
+    },
+    {
+      "group": "G6 查询边界",
+      "item": "历史 minutes=abc",
+      "input": "/api/sensor/history?minutes=abc",
+      "expect": "200或422/400，不得500",
+      "actual": "http=422",
+      "pass": true
+    },
+    {
+      "group": "G7 路由",
+      "item": "未知路由",
+      "input": "/api/not-exist-route",
+      "expect": "404",
+      "actual": "http=404",
+      "pass": true
+    }
+  ],
+  "snapshot": {
+    "sensor": {
+      "room": "101",
+      "minute_ts": "2026-12-10T19:05",
+      "temperature": {
+        "avg": 23.95,
+        "min": 23.9,
+        "max": 24.0
+      },
+      "humidity": {
+        "avg": 44.5917,
+        "min": 42.5,
+        "max": 46.1
+      },
+      "light": {
+        "avg": 850.5,
+        "min": 834.0,
+        "max": 864.0
+      },
+      "co2": {
+        "avg": 875.0,
+        "min": 871.0,
+        "max": 879.0
+      },
+      "sample_count": 12,
+      "replayed_count": 0,
+      "note": ""
+    },
+    "occupancy": {
+      "room": "101",
+      "occupancy": 26,
+      "ts": "2026-12-10T19:05:50"
+    },
+    "focus": {
+      "id": 152,
+      "room": "101",
+      "student_label": "",
+      "focus_score": 0.79,
+      "ts": "2026-12-10T19:05:55",
+      "note": "原型模拟：由在室人数稳定性推导，非真实专注度测量"
+    },
+    "alarms": [
+      {
+        "id": 5,
+        "room": "101",
+        "level": "warning",
+        "type": "co2_high",
+        "message": "CO2 浓度 1200ppm 超过 1000ppm 阈值",
+        "value": 1200.0,
+        "ts": "2026-12-10T18:42:05",
+        "ack": false,
+        "ack_at": null
+      },
+      {
+        "id": 4,
+        "room": "101",
+        "level": "warning",
+        "type": "co2_high",
+        "message": "CO2 浓度 1033ppm 超过 1000ppm 阈值",
+        "value": 1033.0,
+        "ts": "2026-12-10T18:41:55",
+        "ack": false,
+        "ack_at": null
+      },
+      {
+        "id": 3,
+        "room": "101",
+        "level": "warning",
+        "type": "co2_high",
+        "message": "CO2 浓度 1200ppm 超过 1000ppm 阈值",
+        "value": 1200.0,
+        "ts": "2026-12-10T18:14:15",
+        "ack": false,
+        "ack_at": null
+      },
+      {
+        "id": 2,
+        "room": "101",
+        "level": "warning",
+        "type": "co2_high",
+        "message": "CO2 浓度 1002ppm 超过 1000ppm 阈值",
+        "value": 1002.0,
+        "ts": "2026-12-10T17:02:32",
+        "ack": false,
+        "ack_at": null
+      },
+      {
+        "id": 1,
+        "room": "101",
+        "level": "warning",
+        "type": "co2_high",
+        "message": "CO2 浓度 1070ppm 超过 1000ppm 阈值",
+        "value": 1070.0,
+        "ts": "2026-12-10T16:36:43",
+        "ack": false,
+        "ack_at": null
+      }
+    ],
+    "devices": [
+      {
+        "id": 1,
+        "code": "temp_humidity",
+        "name": "温湿度传感器",
+        "category": "sensor",
+        "kind": "temp_humidity",
+        "room": "101",
+        "status": "online",
+        "state": "24.0℃/46.2%",
+        "updated_at": "2026-12-10T19:06:01"
+      },
+      {
+        "id": 2,
+        "code": "light_sensor",
+        "name": "光照传感器",
+        "category": "sensor",
+        "kind": "light",
+        "room": "101",
+        "status": "online",
+        "state": "850lux",
+        "updated_at": "2026-12-10T19:06:01"
+      },
+      {
+        "id": 3,
+        "code": "co2_sensor",
+        "name": "CO2 传感器",
+        "category": "sensor",
+        "kind": "co2",
+        "room": "101",
+        "status": "online",
+        "state": "875ppm",
+        "updated_at": "2026-12-10T19:06:01"
+      },
+      {
+        "id": 4,
+        "code": "pir_sensor",
+        "name": "人体红外传感器",
+        "category": "sensor",
+        "kind": "pir",
+        "room": "101",
+        "status": "online",
+        "state": "26人",
+        "updated_at": "2026-12-10T19:06:01"
+      },
+      {
+        "id": 5,
+        "code": "smoke_sensor",
+        "name": "烟雾传感器",
+        "category": "sensor",
+        "kind": "smoke",
+        "room": "101",
+        "status": "online",
+        "state": "off",
+        "updated_at": "2026-12-10T19:06:01"
+      },
+      {
+        "id": 6,
+        "code": "light",
+        "name": "灯光",
+        "category": "actuator",
+        "kind": "light",
+        "room": "101",
+        "status": "online",
+        "state": "on",
+        "updated_at": "2026-12-10T18:51:11"
+      },
+      {
+        "id": 7,
+        "code": "ac",
+        "name": "空调",
+        "category": "actuator",
+        "kind": "ac",
+        "room": "101",
+        "status": "online",
+        "state": "on",
+        "updated_at": "2026-12-10T18:14:26"
+      },
+      {
+        "id": 8,
+        "code": "fresh_air",
+        "name": "新风/风扇",
+        "category": "actuator",
+        "kind": "fresh_air",
+        "room": "101",
+        "status": "online",
+        "state": "on",
+        "updated_at": "2026-12-10T18:44:56"
+      },
+      {
+        "id": 9,
+        "code": "projector",
+        "name": "投影仪",
+        "category": "actuator",
+        "kind": "projector",
+        "room": "101",
+        "status": "online",
+        "state": "off",
+        "updated_at": "2026-12-10T16:32:29"
+      },
+      {
+        "id": 10,
+        "code": "curtain",
+        "name": "幕布",
+        "category": "actuator",
+        "kind": "curtain",
+        "room": "101",
+        "status": "online",
+        "state": "off",
+        "updated_at": "2026-12-10T16:32:29"
+      }
+    ],
+    "rules": [
+      {
+        "id": 1,
+        "name": "CO2超标开新风",
+        "enabled": true,
+        "level": "warning",
+        "conditions": [
+          {
+            "metric": "co2",
+            "operator": ">",
+            "value": 1000,
+            "hysteresis": 50
+          }
+        ],
+        "actions": [
+          {
+            "device": "fresh_air",
+            "action": "on",
+            "params": {}
+          }
+        ],
+        "duration_s": null,
+        "grace_ticks": 0
+      },
+      {
+        "id": 2,
+        "name": "光照不足开灯",
+        "enabled": true,
+        "level": "warning",
+        "conditions": [
+          {
+            "metric": "light",
+            "operator": "<",
+            "value": 300,
+            "hysteresis": 50
+          }
+        ],
+        "actions": [
+          {
+            "device": "light",
+            "action": "on",
+            "params": {
+              "brightness": 100
+            }
+          }
+        ],
+        "duration_s": null,
+        "grace_ticks": 0
+      },
+      {
+        "id": 3,
+        "name": "温度过高空调制冷",
+        "enabled": true,
+        "level": "warning",
+        "conditions": [
+          {
+            "metric": "temperature",
+            "operator": ">",
+            "value": 26,
+            "hysteresis": 1
+          }
+        ],
+        "actions": [
+          {
+            "device": "ac",
+            "action": "set",
+            "params": {
+              "temperature": 24,
+              "mode": "cool"
+            }
+          }
+        ],
+        "duration_s": null,
+        "grace_ticks": 0
+      },
+      {
+        "id": 4,
+        "name": "温度过低空调制热",
+        "enabled": true,
+        "level": "warning",
+        "conditions": [
+          {
+            "metric": "temperature",
+            "operator": "<",
+            "value": 18,
+            "hysteresis": 1
+          }
+        ],
+        "actions": [
+          {
+            "device": "ac",
+            "action": "set",
+            "params": {
+              "temperature": 24,
+              "mode": "heat"
+            }
+          }
+        ],
+        "duration_s": null,
+        "grace_ticks": 0
+      },
+      {
+        "id": 5,
+        "name": "无人10分钟关灯关空调",
+        "enabled": true,
+        "level": "info",
+        "conditions": [
+          {
+            "metric": "occupancy",
+            "operator": "==",
+            "value": 0
+          }
+        ],
+        "actions": [
+          {
+            "device": "light",
+            "action": "off",
+            "params": {}
+          },
+          {
+            "device": "ac",
+            "action": "off",
+            "params": {}
+          }
+        ],
+        "duration_s": 600,
+        "grace_ticks": 2
+      },
+      {
+        "id": 6,
+        "name": "烟雾告警开新风",
+        "enabled": true,
+        "level": "critical",
+        "conditions": [
+          {
+            "metric": "smoke",
+            "operator": "==",
+            "value": true
+          }
+        ],
+        "actions": [
+          {
+            "device": "fresh_air",
+            "action": "on",
+            "params": {}
+          }
+        ],
+        "duration_s": null,
+        "grace_ticks": 0
+      }
+    ]
+  }
+}
