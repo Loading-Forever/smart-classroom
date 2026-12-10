@@ -18,6 +18,12 @@
           "device": "fresh_air",
           "action": "on",
           "params": {}
+        },
+        {
+          "device": "fresh_air",
+          "action": "off",
+          "params": {},
+          "when": "reset"
         }
       ],
       "duration_s": null,
@@ -69,6 +75,12 @@
             "temperature": 24,
             "mode": "cool"
           }
+        },
+        {
+          "device": "ac",
+          "action": "off",
+          "params": {},
+          "when": "reset"
         }
       ],
       "duration_s": null,
@@ -95,6 +107,12 @@
             "temperature": 24,
             "mode": "heat"
           }
+        },
+        {
+          "device": "ac",
+          "action": "off",
+          "params": {},
+          "when": "reset"
         }
       ],
       "duration_s": null,
