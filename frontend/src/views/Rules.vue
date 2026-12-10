@@ -4,7 +4,7 @@
       <h2>规则配置</h2>
       <button class="btn btn-primary" v-if="admin" @click="openNew">+ 新增规则</button>
     </div>
-    <p class="muted small">多条条件之间为 AND 关系；条件持续满足 duration_s 秒才触发。迟滞写在条件里，复位阈值见条件文本；容错次数只对带持续时间的规则有意义。修改规则后后端向网关同步全量规则。</p>
+    <p class="muted small">多条条件之间为 AND 关系；条件持续满足 duration_s 秒才触发（阈值规则留空即“命中立即执行”）。迟滞写在条件里，复位阈值见条件文本；容错次数只对带持续时间的规则有意义。动作分“触发时”和“复位时”两种：复位动作在数值回到复位阈值另一侧时执行，用来关闭执行器（如 CO₂ &gt;1000 开新风、&lt;=950 关新风）。修改规则后后端向网关同步全量规则。</p>
     <p class="err" v-if="err">{{ err }}</p>
 
     <div class="card">
@@ -85,6 +85,10 @@
 
           <h4>动作</h4>
           <div class="cond-row" v-for="(a, i) in form.actions" :key="'a' + i">
+            <select v-model="a.when">
+              <option value="trigger">触发时</option>
+              <option value="reset">复位时</option>
+            </select>
             <select v-model="a.device">
               <option value="light">灯光</option>
               <option value="ac">空调</option>
@@ -100,7 +104,8 @@
             <input v-model="a.paramsText" placeholder='参数 JSON，如 {"target_temp": 24}' />
             <button type="button" class="btn btn-sm btn-danger" @click="form.actions.splice(i, 1)">删</button>
           </div>
-          <button type="button" class="btn btn-sm" @click="form.actions.push({ device: 'fresh_air', action: 'on', paramsText: '{}' })">+ 添加动作</button>
+          <p class="muted small">“触发时”在条件首次满足时执行；“复位时”在数值回到复位阈值另一侧时执行，用来关回执行器。例：CO₂ 规则加一条“复位时 新风 关”，即 &gt;1000 开、&lt;=950 关。</p>
+          <button type="button" class="btn btn-sm" @click="form.actions.push({ when: 'trigger', device: 'fresh_air', action: 'on', paramsText: '{}' })">+ 添加动作</button>
 
           <div class="modal-actions">
             <button class="btn btn-primary" type="submit" :disabled="saving">{{ saving ? '保存中…' : '保 存' }}</button>
@@ -134,7 +139,7 @@ function blankForm() {
     name: '', level: 'warning', enabled: true,
     duration_s: null, grace_ticks: 0,
     conditions: [{ metric: 'co2', operator: '>', value: 1000, hysteresis: null }],
-    actions: [{ device: 'fresh_air', action: 'on', paramsText: '{}' }],
+    actions: [{ when: 'trigger', device: 'fresh_air', action: 'on', paramsText: '{}' }],
   }
 }
 function levelLabel(l) { return l === 'critical' ? '严重' : l === 'warning' ? '警告' : '提示' }
@@ -157,7 +162,11 @@ function condText(r) {
   return r.duration_s ? `${s}（持续 ${r.duration_s}s）` : s
 }
 function actionText(actions) {
-  return (actions || []).map((a) => `${DEVICE_LABEL[a.device] || a.device} ${a.action === 'on' ? '开' : a.action === 'off' ? '关' : '设置'}`).join('；')
+  const fmt = (a) => `${DEVICE_LABEL[a.device] || a.device} ${a.action === 'on' ? '开' : a.action === 'off' ? '关' : '设置'}`
+  const trig = (actions || []).filter((a) => a.when !== 'reset').map(fmt).join('；')
+  const rst = (actions || []).filter((a) => a.when === 'reset').map(fmt).join('；')
+  if (!rst) return trig || '—'
+  return `${trig || '—'}（复位：${rst}）`
 }
 function parseParams(text) {
   if (!text || !text.trim()) return {}
@@ -178,10 +187,10 @@ function openEdit(r) {
     name: r.name, level: r.level || 'warning', enabled: !!r.enabled,
     duration_s: r.duration_s ?? null, grace_ticks: r.grace_ticks ?? 0,
     conditions: (r.conditions || []).map((c) => ({ metric: c.metric, operator: c.operator, value: c.value, hysteresis: c.hysteresis ?? null })),
-    actions: (r.actions || []).map((a) => ({ device: a.device, action: a.action, paramsText: JSON.stringify(a.params || {}) })),
+    actions: (r.actions || []).map((a) => ({ when: a.when === 'reset' ? 'reset' : 'trigger', device: a.device, action: a.action, paramsText: JSON.stringify(a.params || {}) })),
   }
   if (!form.value.conditions.length) form.value.conditions.push({ metric: 'co2', operator: '>', value: 1000, hysteresis: null })
-  if (!form.value.actions.length) form.value.actions.push({ device: 'fresh_air', action: 'on', paramsText: '{}' })
+  if (!form.value.actions.length) form.value.actions.push({ when: 'trigger', device: 'fresh_air', action: 'on', paramsText: '{}' })
   showModal.value = true
 }
 async function save() {
@@ -201,7 +210,7 @@ async function save() {
         if (c.hysteresis) cond.hysteresis = c.hysteresis
         return cond
       }),
-      actions: form.value.actions.map((a) => ({ device: a.device, action: a.action, params: parseParams(a.paramsText) })),
+      actions: form.value.actions.map((a) => ({ device: a.device, action: a.action, params: parseParams(a.paramsText), when: a.when === 'reset' ? 'reset' : 'trigger' })),
     }
     if (editingId.value) await patch(`/api/rules/${editingId.value}`, payload)
     else await post('/api/rules', payload)

@@ -449,7 +449,8 @@ function initChart() {
 onMounted(() => {
   if (!isStudent && !isTeacher) initChart()
   refresh()
-  timer = setInterval(refresh, 2000)
+  // 1 秒一刷：规则命中后执行器状态与读数几乎立刻可见（原先 2 秒，叠加 5 秒采集周期显得迟钝）
+  timer = setInterval(refresh, 1000)
 })
 onUnmounted(() => {
   if (timer) clearInterval(timer)
