@@ -1,6 +1,5 @@
 {
-  "tester": "殷子祺 (paynemary603)",
-  "timestamp": "2026-12-10T19:06:55.975382+08:00",
+  "timestamp": "2026-12-10T19:19:08.459253+08:00",
   "base": "http://smart-classroom-exp4-yzq.northcentralus.cloudapp.azure.com",
   "summary": {
     "total": 34,
@@ -10,11 +9,11 @@
   "perf_health": {
     "samples": 30,
     "error_rate": 0.0,
-    "p50": 564.5,
-    "p95": 6616.4,
-    "min": 496.5,
-    "max": 8892.9,
-    "avg": 1436.8
+    "p50": 549.8,
+    "p95": 1518.2,
+    "min": 497.1,
+    "max": 1529.2,
+    "avg": 652.0
   },
   "records": [
     {
@@ -293,42 +292,42 @@
   "snapshot": {
     "sensor": {
       "room": "101",
-      "minute_ts": "2026-12-10T19:05",
+      "minute_ts": "2026-12-10T19:18",
       "temperature": {
-        "avg": 23.95,
-        "min": 23.9,
+        "avg": 24.0,
+        "min": 24.0,
         "max": 24.0
       },
       "humidity": {
-        "avg": 44.5917,
-        "min": 42.5,
-        "max": 46.1
+        "avg": 44.65,
+        "min": 42.9,
+        "max": 46.7
       },
       "light": {
-        "avg": 850.5,
-        "min": 834.0,
-        "max": 864.0
+        "avg": 850.251,
+        "min": 836.0,
+        "max": 863.0
       },
       "co2": {
-        "avg": 875.0,
-        "min": 871.0,
-        "max": 879.0
+        "avg": 885.375,
+        "min": 878.0,
+        "max": 891.0
       },
-      "sample_count": 12,
+      "sample_count": 8,
       "replayed_count": 0,
       "note": ""
     },
     "occupancy": {
       "room": "101",
-      "occupancy": 26,
-      "ts": "2026-12-10T19:05:50"
+      "occupancy": 25,
+      "ts": "2026-12-10T19:18:35"
     },
     "focus": {
-      "id": 152,
+      "id": 164,
       "room": "101",
       "student_label": "",
-      "focus_score": 0.79,
-      "ts": "2026-12-10T19:05:55",
+      "focus_score": 0.73,
+      "ts": "2026-12-10T19:17:55",
       "note": "原型模拟：由在室人数稳定性推导，非真实专注度测量"
     },
     "alarms": [
@@ -397,8 +396,8 @@
         "kind": "temp_humidity",
         "room": "101",
         "status": "online",
-        "state": "24.0℃/46.2%",
-        "updated_at": "2026-12-10T19:06:01"
+        "state": "24.0℃/46.7%",
+        "updated_at": "2026-12-10T19:18:36"
       },
       {
         "id": 2,
@@ -408,8 +407,8 @@
         "kind": "light",
         "room": "101",
         "status": "online",
-        "state": "850lux",
-        "updated_at": "2026-12-10T19:06:01"
+        "state": "847lux",
+        "updated_at": "2026-12-10T19:18:36"
       },
       {
         "id": 3,
@@ -419,8 +418,8 @@
         "kind": "co2",
         "room": "101",
         "status": "online",
-        "state": "875ppm",
-        "updated_at": "2026-12-10T19:06:01"
+        "state": "878ppm",
+        "updated_at": "2026-12-10T19:18:36"
       },
       {
         "id": 4,
@@ -430,8 +429,8 @@
         "kind": "pir",
         "room": "101",
         "status": "online",
-        "state": "26人",
-        "updated_at": "2026-12-10T19:06:01"
+        "state": "25人",
+        "updated_at": "2026-12-10T19:18:36"
       },
       {
         "id": 5,
@@ -442,7 +441,7 @@
         "room": "101",
         "status": "online",
         "state": "off",
-        "updated_at": "2026-12-10T19:06:01"
+        "updated_at": "2026-12-10T19:18:36"
       },
       {
         "id": 6,

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-实验四 · 智慧教室平台完整功能测试（记录人：殷子祺 / paynemary603）
+实验四 · 智慧教室平台完整功能测试
 只做只读 + 非法输入 + 越权（403/401/422）测试，绝不写入脏数据。
 """
 import json, time, urllib.request, urllib.error, datetime, statistics
 
 BASE = "http://smart-classroom-exp4-yzq.northcentralus.cloudapp.azure.com"
-TESTER = "殷子祺 (paynemary603)"
 
 def raw(method, path, token=None, body=None, ctype="application/json", raw_body=None):
     url = BASE + path
@@ -158,7 +157,6 @@ perf = {
 }
 
 out = {
-    "tester": TESTER,
     "timestamp": datetime.datetime.now().astimezone().isoformat(),
     "base": BASE,
     "summary": {"total": len(recs), "pass": sum(1 for x in recs if x["pass"]),
