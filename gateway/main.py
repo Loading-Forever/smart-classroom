@@ -118,6 +118,13 @@ class Gateway:
     def _handle_rule_events(self, events):
         for ev in events:
             rule = ev["rule"]
+            if ev.get("kind") == "reset":
+                # 复位动作：把执行器带回待机态（如 CO2 回落到 <=950 关新风），不发告警
+                self._execute_actions(ev.get("actions") or [],
+                                      source="rule_reset", rule_id=rule.get("id"))
+                log.info("规则复位动作已执行：R%s %s（value=%s）",
+                         rule.get("id"), rule.get("name"), ev.get("value"))
+                continue
             self._execute_actions(ev["actions"], source="rule", rule_id=rule.get("id"))
             alarm = RuleEngine.format_alarm(ev["alarm"], ev["value"])
             if alarm:
@@ -128,6 +135,40 @@ class Gateway:
                     row_id = self.store.buffer_alarm(alarm)
                     log.warning("告警发送失败（离线），已写入告警缓冲（id=%d，共 %d 条）：%s",
                                 row_id, self.store.pending_alarm_count(), alarm)
+
+    def _immediate_evaluate(self, reading=None):
+        """用当前模拟状态立刻跑一次规则并上报，不等下一个采集周期。
+
+        演示手动调节（sensor/override）后调用：设定值当场触发规则、动作立刻
+        下发，看板 1 秒内看到执行器变化。只读当前状态做快照，不推进模拟时间，
+        也不消耗随机数，因此不会打乱后续演化；下一帧仍按原节奏采集。
+        """
+        reading = reading or self.sim.snapshot_reading()
+        try:
+            reading_ts = datetime.fromisoformat(reading["ts"]).timestamp()
+        except Exception:
+            reading_ts = time.time()
+        events = self.rules.evaluate(reading, now=reading_ts)
+        if events:
+            self._handle_rule_events(events)
+        if not self.mqtt.publish(TOPIC_SENSOR_DATA, reading):
+            row_id = self.store.buffer_reading(reading)
+            log.warning("即时读数发布失败，已写入本地缓冲（id=%d）", row_id)
+        return reading
+
+    def _idle(self, seconds):
+        """帧间等待时保持敏感：每 0.1 秒收一次入站命令，不必等满一个周期。
+
+        手动控制与演示设定因此几乎立即生效（原先最多要等 5 秒一个采集周期）。
+        设定类命令会在 _drain_inbound 里直接做一次即时评估，见 _immediate_evaluate。
+        """
+        end = time.monotonic() + seconds
+        while not self.stop_requested:
+            remain = end - time.monotonic()
+            if remain <= 0:
+                return
+            self._drain_inbound()
+            time.sleep(min(0.1, remain))
 
     # ---- 入站命令（control/cmd、rule/config）----
     @staticmethod
@@ -187,9 +228,15 @@ class Gateway:
                             log.info("传感器恢复自动模拟：%s", reset)
                         elif payload.get("reset") in (None, False) and "value" in payload:
                             value = self.sim.apply_override(metric, payload.get("value"))
-                            reset_rules = self.rules.reset_for_metric(metric)
+                            # 用设定后的即时快照判断“该触发还是该复位”：
+                            # 超标→立刻开；回落→立刻关；保持带内→不动。
+                            snap = self.sim.snapshot_reading()
+                            reset_rules = self.rules.reset_for_metric(metric, reading=snap)
                             log.info("传感器手动设定：%s=%s，相关规则重新评估 %s",
                                      metric, value, reset_rules)
+                            # 关键：设定后立刻评估一次，规则命中即当场改执行器状态，
+                            # 不等下一个采集周期（原先最多延迟一个 interval）。
+                            self._immediate_evaluate(reading=snap)
                         else:
                             log.warning("sensor/override 字段非法，已忽略：%r", payload)
                     except (TypeError, ValueError) as exc:
@@ -377,7 +424,9 @@ class Gateway:
                     log.info("达到设定运行时长 %s 秒，正常退出", duration_s)
                     break
                 elapsed = time.monotonic() - tick_start
-                time.sleep(max(0.0, self.interval - elapsed))
+                # 帧间不整段睡死：切片等待并在等待中处理入站命令，
+                # 手动控制/演示设定因此能在 100ms 级别生效，而不是等满一个周期。
+                self._idle(max(0.0, self.interval - elapsed))
         finally:
             self.shutdown()
 
