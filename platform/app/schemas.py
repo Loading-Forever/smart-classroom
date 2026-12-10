@@ -118,6 +118,10 @@ class RuleAction(BaseModel):
     device: Str64
     action: Literal["on", "off", "set"]
     params: dict = Field(default_factory=dict)
+    # when="reset" 表示这是“复位动作”：规则条件离开迟滞带、状态复位时执行，
+    # 用来把执行器带回待机态（如 CO2 回落到 <=950 关新风）。
+    # 默认 trigger，老数据/老前端不带该字段，行为不变。
+    when: Literal["trigger", "reset"] = "trigger"
 
     @field_validator("params")
     @classmethod

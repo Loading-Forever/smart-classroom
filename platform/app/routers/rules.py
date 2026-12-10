@@ -19,6 +19,16 @@ router = APIRouter(prefix="/api/rules", tags=["rules"],
                    dependencies=[Depends(get_current_user)])
 
 
+def _action_dict(a):
+    """动作落库形态：默认的 when="trigger" 不写进 JSON，保持老规则/老响应的样子；
+    只有复位动作（when="reset"）才显式带上，避免给前端和网关塞无意义字段。"""
+    d = a if isinstance(a, dict) else a.model_dump()
+    d = dict(d)
+    if d.get("when") == "trigger":
+        d.pop("when", None)
+    return d
+
+
 @router.get("")
 def list_rules(db: Session = Depends(get_db)):
     return ok([r.to_dict() for r in db.query(ControlRule).order_by(ControlRule.id).all()])
@@ -31,7 +41,7 @@ def create_rule(body: RuleCreate, db: Session = Depends(get_db),
                     duration_s=body.duration_s, grace_ticks=body.grace_ticks or 0,
                     conditions=json.dumps([c.model_dump() for c in body.conditions],
                                           ensure_ascii=False),
-                    actions=json.dumps([a.model_dump() for a in body.actions],
+                    actions=json.dumps([_action_dict(a) for a in body.actions],
                                        ensure_ascii=False))
     db.add(r)
     db.commit()
@@ -50,7 +60,8 @@ def update_rule(rule_id: Annotated[int, Path(le=9223372036854775807)], body: Rul
     if "conditions" in data and data["conditions"] is not None:
         r.conditions = json.dumps(data.pop("conditions"), ensure_ascii=False)
     if "actions" in data and data["actions"] is not None:
-        r.actions = json.dumps(data.pop("actions"), ensure_ascii=False)
+        r.actions = json.dumps([_action_dict(a) for a in data.pop("actions")],
+                               ensure_ascii=False)
     for k, v in data.items():
         setattr(r, k, v)
     try:
