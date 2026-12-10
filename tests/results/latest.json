@@ -1,0 +1,89 @@
+{
+  "generated_at": "2026-12-10T02:45:24+00:00",
+  "duration_s": 5.31,
+  "ok": true,
+  "summary": {
+    "total": 102,
+    "passed": 102,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "expected_failures": 0,
+    "unexpected_successes": 0
+  },
+  "suites": {
+    "components": {
+      "total": 60,
+      "passed": 60,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "expected_failures": 0,
+      "unexpected_successes": 0
+    },
+    "api": {
+      "total": 42,
+      "passed": 42,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0,
+      "expected_failures": 0,
+      "unexpected_successes": 0
+    }
+  },
+  "performance": {
+    "passed": true,
+    "p95_limit_ms": 1000.0,
+    "scenarios": {
+      "sequential_read_mix": {
+        "samples": 200,
+        "errors": 0,
+        "error_rate": 0.0,
+        "mean_ms": 2.61,
+        "p50_ms": 2.72,
+        "p95_ms": 3.64,
+        "p99_ms": 7.99,
+        "max_ms": 10.08,
+        "throughput_rps": 371.0
+      },
+      "concurrent_read_8x25": {
+        "samples": 200,
+        "errors": 0,
+        "error_rate": 0.0,
+        "mean_ms": 30.95,
+        "p50_ms": 28.72,
+        "p95_ms": 41.35,
+        "p99_ms": 88.02,
+        "max_ms": 96.16,
+        "throughput_rps": 254.7,
+        "concurrency": 8
+      },
+      "login": {
+        "samples": 50,
+        "errors": 0,
+        "error_rate": 0.0,
+        "mean_ms": 1.82,
+        "p50_ms": 1.68,
+        "p95_ms": 2.77,
+        "p99_ms": 3.1,
+        "max_ms": 3.1,
+        "throughput_rps": 534.0
+      },
+      "manual_control_write": {
+        "samples": 30,
+        "errors": 0,
+        "error_rate": 0.0,
+        "mean_ms": 5.42,
+        "p50_ms": 5.14,
+        "p95_ms": 6.66,
+        "p99_ms": 13.73,
+        "max_ms": 13.73,
+        "throughput_rps": 181.9
+      }
+    }
+  },
+  "known_defects_expected_failures": [],
+  "failures": [],
+  "errors": [],
+  "unexpected_successes": []
+}
