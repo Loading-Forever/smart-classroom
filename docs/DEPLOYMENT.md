@@ -113,7 +113,19 @@ docker compose up -d emqx
 
 ## 更新与回滚
 
-更新到新版本：
+更新到新版本，推荐直接用脚本（已含环境自检、数据库备份、健康校验、失败即停）：
+
+```bash
+cd ~/smart-classroom          # 仓库目录
+./scripts/deploy_update.sh --with-rules
+```
+
+脚本依次做：检查 `.env` 三项口令是否齐全 → 记下当前提交号（回滚用）→
+`git pull` → 逻辑备份数据库到 `/tmp` → `docker compose up -d --build` →
+逐个等五个服务 healthy → 补规则复位动作并重启网关 → 复核 `/api/health` 与首页。
+任何一步不通过会立刻停下并打印日志与回滚命令。首次可在前面加 `--dry-run` 只演练不执行。
+
+手工更新（等价）：
 
 ```bash
 git pull
