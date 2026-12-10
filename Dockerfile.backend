@@ -18,6 +18,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 只拷后端代码，不把 gateway/frontend/本地数据库带进镜像。
 COPY platform/app ./platform/app
 
+# 运维脚本（如给已有库补规则复位动作的 patch_rule_reset_actions.py），
+# 供 docker compose exec backend python /app/scripts/xxx.py 使用。
+COPY scripts ./scripts
+
 RUN useradd --uid 10001 --create-home appuser \
     && chown -R appuser:appuser /app
 USER appuser
