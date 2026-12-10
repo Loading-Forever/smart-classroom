@@ -1,0 +1,5 @@
+# 脚本类文件强制 LF：Windows 上开发时 core.autocrlf=true，
+# 若 shell 脚本被提交成 CRLF，在 Ubuntu 上执行会报 `$'\r': command not found`。
+*.sh   text eol=lf
+*.py   text eol=lf
+Dockerfile* text eol=lf
