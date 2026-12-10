@@ -1,6 +1,6 @@
 # 实验四自动化测试
 
-统一入口（仓库根目录执行）：
+统一入口（仓库根目录执行，含组件/性质/API/矩阵/MQTT集成/前端/部署静态/性能）：
 
 ```bash
 bash scripts/run_tests.sh
@@ -33,3 +33,12 @@ bash scripts/run_tests.sh
 9. `GET /api/control/logs?limit=-1` 返回全部日志（SQLite `LIMIT -1`），应为 422。
 
 另有口径说明（非缺陷断言）：登录失败为 HTTP 200 + 信封 `code=401`；422 校验错误与未知路由 404 不走信封格式（FastAPI 默认 `detail`）；`focus_sim` 的 0.60 下限在系数 0.03、窗口 12 条（最多 11 次变化，最低 0.67）下实际够不到。
+
+## 扩充测试（2026-12-10）
+- `test_properties.py` 27 项：规则随机不变量、传感器/缓冲/调度/专注度/考勤性质。
+- `test_api_matrix.py` 49 项、332 subTest：全端点矩阵、安全与并发。
+- `test_mqtt_integration.py` 35 项（默认 34 + soak 跳过 1）、254 subTest：真实 broker/后端/网关、1200 条聚合完整性、断网补传、非法消息。
+- `test_frontend_contract.py` 25 项；`test_deployment_config.py` 28 项（静态，未实机 Docker）。
+- 合计 266 方法、671 subTest（首轮实测）。轮次记录 `tests/results/rounds.jsonl`，用 `--round` 命名。
+- 长稳：`python tests/soak_test.py` 默认有效运行 11400 秒（>3 小时），检查点与断点恢复，状态在 `~/workspace/goals/goal-4/hidden_files/exp4-soak/`；`--status` 查看进度。短时 MQTT soak 见 test_mqtt_integration 的 env 说明。
+- 生命周期文档：`docs/TEST_PLAN.md`、`docs/TRACEABILITY.md`、`docs/DEFECT_LOG.md`。
