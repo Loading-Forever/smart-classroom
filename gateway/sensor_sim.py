@@ -112,6 +112,26 @@ class SensorSim:
                 self.smoke = False
         return metrics
 
+    def snapshot_reading(self, now=None):
+        """按当前状态即时生成一条读数，不推进模拟时间、不消耗随机数。
+
+        用于“演示手动设定后立即评估规则”：不必等下一个采集周期（默认 5 秒），
+        收到设定就用设定值触发一次规则/动作，主循环的下一帧仍照常演化。
+        与 next_reading 的字段保持一致，避免下游（平台入库、看板）字段缺失。
+        """
+        now = now or now_beijing()
+        return {
+            "room": ROOM,
+            "ts": now.isoformat(timespec="seconds"),
+            "temperature": round(float(self.temperature), 1),
+            "humidity": round(float(self.humidity), 1),
+            "light": int(self.light),
+            "co2": int(self.co2),
+            "occupancy": int(self.occupancy),
+            "smoke": bool(self.smoke),
+            "replayed": False,
+        }
+
     def next_reading(self, interval_s=5.0, now=None, devices=None):
         now = now or now_beijing()
         self.elapsed_s += interval_s
