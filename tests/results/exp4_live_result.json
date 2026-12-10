@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-10T19:19:08.459253+08:00",
+  "timestamp": "2026-12-10T19:23:14.498937+08:00",
   "base": "http://smart-classroom-exp4-yzq.northcentralus.cloudapp.azure.com",
   "summary": {
     "total": 34,
@@ -9,11 +9,11 @@
   "perf_health": {
     "samples": 30,
     "error_rate": 0.0,
-    "p50": 549.8,
-    "p95": 1518.2,
-    "min": 497.1,
-    "max": 1529.2,
-    "avg": 652.0
+    "p50": 549.7,
+    "p95": 2378.8,
+    "min": 494.8,
+    "max": 2589.1,
+    "avg": 896.1
   },
   "records": [
     {
@@ -22,7 +22,22 @@
       "input": "admin/<pwd>",
       "expect": "code=0 返回token",
       "actual": "token=有",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "admin",
+          "password": "<口令>"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 0,
+        "ms": 1089.9,
+        "snippet": "{\"code\":0,\"msg\":\"ok\",\"data\":{\"token\":\"demo-admin-admin\",\"role\":\"admin\",\"username\":\"admin\"}}"
+      }
     },
     {
       "group": "G1 登录",
@@ -30,7 +45,22 @@
       "input": "teacher/<pwd>",
       "expect": "code=0 返回token",
       "actual": "token=有",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "teacher",
+          "password": "<口令>"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 0,
+        "ms": 783.9,
+        "snippet": "{\"code\":0,\"msg\":\"ok\",\"data\":{\"token\":\"demo-teacher-teacher\",\"role\":\"teacher\",\"username\":\"teacher\"}}"
+      }
     },
     {
       "group": "G1 登录",
@@ -38,7 +68,22 @@
       "input": "student/<pwd>",
       "expect": "code=0 返回token",
       "actual": "token=有",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "student",
+          "password": "<口令>"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 0,
+        "ms": 1829.1,
+        "snippet": "{\"code\":0,\"msg\":\"ok\",\"data\":{\"token\":\"demo-student-student\",\"role\":\"student\",\"username\":\"student\"}}"
+      }
     },
     {
       "group": "G2 登录失败",
@@ -46,7 +91,22 @@
       "input": "u='admin' p='wrong'",
       "expect": "拒绝 401",
       "actual": "http=200 code=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "admin",
+          "password": "wrong"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 401,
+        "ms": 750.1,
+        "snippet": "{\"code\":401,\"msg\":\"用户名或密码错误\",\"data\":null}"
+      }
     },
     {
       "group": "G2 登录失败",
@@ -54,7 +114,22 @@
       "input": "u='' p='admin123'",
       "expect": "拒绝 401",
       "actual": "http=200 code=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "",
+          "password": "admin123"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 401,
+        "ms": 831.7,
+        "snippet": "{\"code\":401,\"msg\":\"用户名或密码错误\",\"data\":null}"
+      }
     },
     {
       "group": "G2 登录失败",
@@ -62,7 +137,22 @@
       "input": "u='admin' p=''",
       "expect": "拒绝 401",
       "actual": "http=200 code=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "admin",
+          "password": ""
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 401,
+        "ms": 819.8,
+        "snippet": "{\"code\":401,\"msg\":\"用户名或密码错误\",\"data\":null}"
+      }
     },
     {
       "group": "G2 登录失败",
@@ -70,7 +160,22 @@
       "input": "u='ghost' p='x'",
       "expect": "拒绝 401",
       "actual": "http=200 code=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "ghost",
+          "password": "x"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 401,
+        "ms": 1576.9,
+        "snippet": "{\"code\":401,\"msg\":\"用户名或密码错误\",\"data\":null}"
+      }
     },
     {
       "group": "G2 登录失败",
@@ -78,7 +183,21 @@
       "input": "u=None p=None",
       "expect": "拒绝 422",
       "actual": "http=422 code=None",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "admin"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 422,
+        "code": null,
+        "ms": 1524.2,
+        "snippet": "{\"detail\":[{\"type\":\"missing\",\"loc\":[\"body\",\"password\"],\"msg\":\"Field required\",\"input\":{\"username\":\"admin\"}}]}"
+      }
     },
     {
       "group": "G2 登录失败",
@@ -86,7 +205,22 @@
       "input": "a*500",
       "expect": "拒绝不崩",
       "actual": "http=200 code=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "a×500",
+          "password": "x"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 401,
+        "ms": 1152.4,
+        "snippet": "{\"code\":401,\"msg\":\"用户名或密码错误\",\"data\":null}"
+      }
     },
     {
       "group": "G2 登录失败",
@@ -94,7 +228,22 @@
       "input": "admin' OR '1'='1",
       "expect": "拒绝登录",
       "actual": "http=200 code=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "admin' OR '1'='1",
+          "password": "x"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 401,
+        "ms": 791.0,
+        "snippet": "{\"code\":401,\"msg\":\"用户名或密码错误\",\"data\":null}"
+      }
     },
     {
       "group": "G2 登录失败",
@@ -102,7 +251,22 @@
       "input": "text/plain",
       "expect": "422 拒绝",
       "actual": "http=422",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "admin",
+          "password": "admin123"
+        },
+        "content_type": "text/plain"
+      },
+      "response": {
+        "http": 422,
+        "code": null,
+        "ms": 813.2,
+        "snippet": "{\"detail\":[{\"type\":\"model_attributes_type\",\"loc\":[\"body\"],\"msg\":\"Input should be a valid dictionary or object to extract fields from\",\"input\":\"{\\\"username\\\": \\\"admin\\\", \\\"password\\\": \\\"admin123\\\"}\"}]}"
+      }
     },
     {
       "group": "G3 缺陷",
@@ -110,7 +274,22 @@
       "input": "ADMIN/admin123",
       "expect": "应拒绝(code=401)",
       "actual": "实际 code=0 登录成功",
-      "pass": false
+      "pass": false,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "ADMIN",
+          "password": "admin123"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 0,
+        "ms": 779.8,
+        "snippet": "{\"code\":0,\"msg\":\"ok\",\"data\":{\"token\":\"demo-admin-admin\",\"role\":\"admin\",\"username\":\"admin\"}}"
+      }
     },
     {
       "group": "G3 缺陷",
@@ -118,7 +297,22 @@
       "input": "Admin/admin123",
       "expect": "应拒绝(code=401)",
       "actual": "实际 code=0 登录成功",
-      "pass": false
+      "pass": false,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "Admin",
+          "password": "admin123"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 0,
+        "ms": 830.3,
+        "snippet": "{\"code\":0,\"msg\":\"ok\",\"data\":{\"token\":\"demo-admin-admin\",\"role\":\"admin\",\"username\":\"admin\"}}"
+      }
     },
     {
       "group": "G3 缺陷",
@@ -126,7 +320,22 @@
       "input": "aDmIn/admin123",
       "expect": "应拒绝(code=401)",
       "actual": "实际 code=0 登录成功",
-      "pass": false
+      "pass": false,
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login",
+        "body": {
+          "username": "aDmIn",
+          "password": "admin123"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 200,
+        "code": 0,
+        "ms": 3888.0,
+        "snippet": "{\"code\":0,\"msg\":\"ok\",\"data\":{\"token\":\"demo-admin-admin\",\"role\":\"admin\",\"username\":\"admin\"}}"
+      }
     },
     {
       "group": "G4 鉴权",
@@ -134,7 +343,17 @@
       "input": "-",
       "expect": "401",
       "actual": "http=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/sensor/latest"
+      },
+      "response": {
+        "http": 401,
+        "code": 401,
+        "ms": 520.0,
+        "snippet": "{\"code\":401,\"msg\":\"missing token\",\"data\":null}"
+      }
     },
     {
       "group": "G4 鉴权",
@@ -142,7 +361,17 @@
       "input": "-",
       "expect": "401",
       "actual": "http=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/alarms"
+      },
+      "response": {
+        "http": 401,
+        "code": 401,
+        "ms": 573.1,
+        "snippet": "{\"code\":401,\"msg\":\"missing token\",\"data\":null}"
+      }
     },
     {
       "group": "G4 鉴权",
@@ -150,7 +379,17 @@
       "input": "-",
       "expect": "401",
       "actual": "http=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/devices"
+      },
+      "response": {
+        "http": 401,
+        "code": 401,
+        "ms": 516.9,
+        "snippet": "{\"code\":401,\"msg\":\"missing token\",\"data\":null}"
+      }
     },
     {
       "group": "G4 鉴权",
@@ -158,7 +397,17 @@
       "input": "-",
       "expect": "401",
       "actual": "http=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/rules"
+      },
+      "response": {
+        "http": 401,
+        "code": 401,
+        "ms": 2431.2,
+        "snippet": "{\"code\":401,\"msg\":\"missing token\",\"data\":null}"
+      }
     },
     {
       "group": "G4 鉴权",
@@ -166,7 +415,18 @@
       "input": "abc",
       "expect": "401",
       "actual": "http=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/devices",
+        "auth": "Bearer abc"
+      },
+      "response": {
+        "http": 401,
+        "code": 401,
+        "ms": 545.8,
+        "snippet": "{\"code\":401,\"msg\":\"invalid token\",\"data\":null}"
+      }
     },
     {
       "group": "G4 鉴权",
@@ -174,7 +434,18 @@
       "input": "demo-",
       "expect": "401",
       "actual": "http=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/devices",
+        "auth": "Bearer demo-"
+      },
+      "response": {
+        "http": 401,
+        "code": 401,
+        "ms": 546.6,
+        "snippet": "{\"code\":401,\"msg\":\"invalid token\",\"data\":null}"
+      }
     },
     {
       "group": "G4 鉴权",
@@ -182,7 +453,18 @@
       "input": "demo-admin",
       "expect": "401",
       "actual": "http=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/devices",
+        "auth": "Bearer demo-admin"
+      },
+      "response": {
+        "http": 401,
+        "code": 401,
+        "ms": 517.6,
+        "snippet": "{\"code\":401,\"msg\":\"invalid token\",\"data\":null}"
+      }
     },
     {
       "group": "G4 鉴权",
@@ -190,7 +472,18 @@
       "input": "Bearer x",
       "expect": "401",
       "actual": "http=401",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/devices",
+        "auth": "Bearer Bearer x"
+      },
+      "response": {
+        "http": 401,
+        "code": 401,
+        "ms": 556.7,
+        "snippet": "{\"code\":401,\"msg\":\"invalid token\",\"data\":null}"
+      }
     },
     {
       "group": "G5 权限",
@@ -198,7 +491,25 @@
       "input": "student token",
       "expect": "403",
       "actual": "http=403",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/rules",
+        "auth": "Bearer <student token>",
+        "body": {
+          "name": "__probe__",
+          "conditions": [],
+          "actions": [],
+          "enabled": false
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 403,
+        "code": 403,
+        "ms": 814.8,
+        "snippet": "{\"code\":403,\"msg\":\"无权操作：需要角色 admin\",\"data\":null}"
+      }
     },
     {
       "group": "G5 权限",
@@ -206,7 +517,25 @@
       "input": "student token",
       "expect": "403",
       "actual": "http=403",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/devices",
+        "auth": "Bearer <student token>",
+        "body": {
+          "code": "__probe__",
+          "name": "p",
+          "kind": "sensor",
+          "room": "101"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 403,
+        "code": 403,
+        "ms": 808.7,
+        "snippet": "{\"code\":403,\"msg\":\"无权操作：需要角色 admin\",\"data\":null}"
+      }
     },
     {
       "group": "G5 权限",
@@ -214,7 +543,25 @@
       "input": "teacher token",
       "expect": "403",
       "actual": "http=403",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/devices",
+        "auth": "Bearer <teacher token>",
+        "body": {
+          "code": "__probe__",
+          "name": "p",
+          "kind": "sensor",
+          "room": "101"
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 403,
+        "code": 403,
+        "ms": 817.1,
+        "snippet": "{\"code\":403,\"msg\":\"无权操作：需要角色 admin\",\"data\":null}"
+      }
     },
     {
       "group": "G5 权限",
@@ -222,7 +569,25 @@
       "input": "teacher token",
       "expect": "403",
       "actual": "http=403",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "POST",
+        "path": "/api/rules",
+        "auth": "Bearer <teacher token>",
+        "body": {
+          "name": "__probe__",
+          "conditions": [],
+          "actions": [],
+          "enabled": false
+        },
+        "content_type": "application/json"
+      },
+      "response": {
+        "http": 403,
+        "code": 403,
+        "ms": 818.1,
+        "snippet": "{\"code\":403,\"msg\":\"无权操作：需要角色 admin\",\"data\":null}"
+      }
     },
     {
       "group": "G5 权限",
@@ -230,7 +595,18 @@
       "input": "student token",
       "expect": "200",
       "actual": "http=200",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/sensor/latest",
+        "auth": "Bearer <student token>"
+      },
+      "response": {
+        "http": 200,
+        "code": 0,
+        "ms": 551.3,
+        "snippet": "{\"code\":0,\"msg\":\"ok\",\"data\":{\"room\":\"101\",\"minute_ts\":\"2026-12-10T19:22\",\"temperature\":{\"avg\":23.8667,\"min\":23.8,\"max\":23.9},\"humidity\":{\"avg\":44.0,\"min\":43.6,\"max\":44.7},\"light\":{\"avg\":849.833,\"min\":838.0,\"max\":861.0},\""
+      }
     },
     {
       "group": "G5 权限",
@@ -238,7 +614,18 @@
       "input": "teacher token",
       "expect": "200",
       "actual": "http=200",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/alarms",
+        "auth": "Bearer <teacher token>"
+      },
+      "response": {
+        "http": 200,
+        "code": 0,
+        "ms": 546.5,
+        "snippet": "{\"code\":0,\"msg\":\"ok\",\"data\":[{\"id\":5,\"room\":\"101\",\"level\":\"warning\",\"type\":\"co2_high\",\"message\":\"CO2 浓度 1200ppm 超过 1000ppm 阈值\",\"value\":1200.0,\"ts\":\"2026-12-10T18:42:05\",\"ack\":false,\"ack_at\":null},{\"id\":4,\"room\":\"101\",\"le"
+      }
     },
     {
       "group": "G6 查询边界",
@@ -246,7 +633,18 @@
       "input": "/api/sensor/history?minutes=-5",
       "expect": "200或422/400，不得500",
       "actual": "http=422",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/sensor/history?minutes=-5",
+        "auth": "Bearer <admin token>"
+      },
+      "response": {
+        "http": 422,
+        "code": null,
+        "ms": 537.6,
+        "snippet": "{\"detail\":[{\"type\":\"greater_than_equal\",\"loc\":[\"query\",\"minutes\"],\"msg\":\"Input should be greater than or equal to 1\",\"input\":\"-5\",\"ctx\":{\"ge\":1}}]}"
+      }
     },
     {
       "group": "G6 查询边界",
@@ -254,7 +652,18 @@
       "input": "/api/sensor/history?minutes=0",
       "expect": "200或422/400，不得500",
       "actual": "http=422",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/sensor/history?minutes=0",
+        "auth": "Bearer <admin token>"
+      },
+      "response": {
+        "http": 422,
+        "code": null,
+        "ms": 568.5,
+        "snippet": "{\"detail\":[{\"type\":\"greater_than_equal\",\"loc\":[\"query\",\"minutes\"],\"msg\":\"Input should be greater than or equal to 1\",\"input\":\"0\",\"ctx\":{\"ge\":1}}]}"
+      }
     },
     {
       "group": "G6 查询边界",
@@ -262,7 +671,18 @@
       "input": "/api/sensor/history?minutes=99999",
       "expect": "200或422/400，不得500",
       "actual": "http=422",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/sensor/history?minutes=99999",
+        "auth": "Bearer <admin token>"
+      },
+      "response": {
+        "http": 422,
+        "code": null,
+        "ms": 1332.5,
+        "snippet": "{\"detail\":[{\"type\":\"less_than_equal\",\"loc\":[\"query\",\"minutes\"],\"msg\":\"Input should be less than or equal to 1440\",\"input\":\"99999\",\"ctx\":{\"le\":1440}}]}"
+      }
     },
     {
       "group": "G6 查询边界",
@@ -270,7 +690,18 @@
       "input": "/api/attendance?date=bad-date",
       "expect": "200或422/400，不得500",
       "actual": "http=200",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/attendance?date=bad-date",
+        "auth": "Bearer <admin token>"
+      },
+      "response": {
+        "http": 200,
+        "code": 0,
+        "ms": 510.1,
+        "snippet": "{\"code\":0,\"msg\":\"ok\",\"data\":[]}"
+      }
     },
     {
       "group": "G6 查询边界",
@@ -278,7 +709,18 @@
       "input": "/api/sensor/history?minutes=abc",
       "expect": "200或422/400，不得500",
       "actual": "http=422",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/sensor/history?minutes=abc",
+        "auth": "Bearer <admin token>"
+      },
+      "response": {
+        "http": 422,
+        "code": null,
+        "ms": 2572.4,
+        "snippet": "{\"detail\":[{\"type\":\"int_parsing\",\"loc\":[\"query\",\"minutes\"],\"msg\":\"Input should be a valid integer, unable to parse string as an integer\",\"input\":\"abc\"}]}"
+      }
     },
     {
       "group": "G7 路由",
@@ -286,48 +728,59 @@
       "input": "/api/not-exist-route",
       "expect": "404",
       "actual": "http=404",
-      "pass": true
+      "pass": true,
+      "request": {
+        "method": "GET",
+        "path": "/api/not-exist-route",
+        "auth": "Bearer <admin token>"
+      },
+      "response": {
+        "http": 404,
+        "code": null,
+        "ms": 495.9,
+        "snippet": "{\"detail\":\"Not Found\"}"
+      }
     }
   ],
   "snapshot": {
     "sensor": {
       "room": "101",
-      "minute_ts": "2026-12-10T19:18",
+      "minute_ts": "2026-12-10T19:22",
       "temperature": {
-        "avg": 24.0,
-        "min": 24.0,
-        "max": 24.0
+        "avg": 23.8715,
+        "min": 23.8,
+        "max": 23.9
       },
       "humidity": {
-        "avg": 44.65,
-        "min": 42.9,
-        "max": 46.7
+        "avg": 44.0,
+        "min": 43.6,
+        "max": 44.7
       },
       "light": {
-        "avg": 850.251,
-        "min": 836.0,
-        "max": 863.0
+        "avg": 851.285,
+        "min": 838.0,
+        "max": 861.0
       },
       "co2": {
-        "avg": 885.375,
-        "min": 878.0,
-        "max": 891.0
+        "avg": 891.286,
+        "min": 884.0,
+        "max": 896.0
       },
-      "sample_count": 8,
+      "sample_count": 7,
       "replayed_count": 0,
       "note": ""
     },
     "occupancy": {
       "room": "101",
-      "occupancy": 25,
-      "ts": "2026-12-10T19:18:35"
+      "occupancy": 35,
+      "ts": "2026-12-10T19:22:35"
     },
     "focus": {
-      "id": 164,
+      "id": 168,
       "room": "101",
       "student_label": "",
-      "focus_score": 0.73,
-      "ts": "2026-12-10T19:17:55",
+      "focus_score": 0.82,
+      "ts": "2026-12-10T19:21:55",
       "note": "原型模拟：由在室人数稳定性推导，非真实专注度测量"
     },
     "alarms": [
@@ -396,8 +849,8 @@
         "kind": "temp_humidity",
         "room": "101",
         "status": "online",
-        "state": "24.0℃/46.7%",
-        "updated_at": "2026-12-10T19:18:36"
+        "state": "23.8℃/43.5%",
+        "updated_at": "2026-12-10T19:22:36"
       },
       {
         "id": 2,
@@ -407,8 +860,8 @@
         "kind": "light",
         "room": "101",
         "status": "online",
-        "state": "847lux",
-        "updated_at": "2026-12-10T19:18:36"
+        "state": "853lux",
+        "updated_at": "2026-12-10T19:22:36"
       },
       {
         "id": 3,
@@ -418,8 +871,8 @@
         "kind": "co2",
         "room": "101",
         "status": "online",
-        "state": "878ppm",
-        "updated_at": "2026-12-10T19:18:36"
+        "state": "898ppm",
+        "updated_at": "2026-12-10T19:22:36"
       },
       {
         "id": 4,
@@ -429,8 +882,8 @@
         "kind": "pir",
         "room": "101",
         "status": "online",
-        "state": "25人",
-        "updated_at": "2026-12-10T19:18:36"
+        "state": "35人",
+        "updated_at": "2026-12-10T19:22:36"
       },
       {
         "id": 5,
@@ -441,7 +894,7 @@
         "room": "101",
         "status": "online",
         "state": "off",
-        "updated_at": "2026-12-10T19:18:36"
+        "updated_at": "2026-12-10T19:22:36"
       },
       {
         "id": 6,
