@@ -122,6 +122,23 @@ docker compose ps
 curl -s http://127.0.0.1/api/health
 ```
 
+### 从“无复位动作”版本升级（规则响应变灵敏）
+
+这一版把阈值规则改成“命中即执行、回落即关闭”：规则动作支持 `when="reset"`（复位动作），
+网关收到演示手动设定后立即评估一次，不再等 5 秒采集周期；前端看板改为 1 秒刷新。
+
+新库由 seed 自动带上复位动作；**已有数据库**（数据卷保留）需要补一次，否则 CO2 回落后新风不会自动关：
+
+```bash
+docker compose exec backend python /app/scripts/patch_rule_reset_actions.py          # 先看要改什么
+docker compose exec backend python /app/scripts/patch_rule_reset_actions.py --apply  # 写库并同步网关
+```
+
+不想用脚本时，也可以在“规则配置”页逐条编辑，给动作加一条“复位时 关”的效果等同。
+验证：监控大屏把 CO₂ 调到 1200 → 1 秒内新风变开；调到 900 → 1 秒内新风变关。
+
+注意：本次改动只涉及规则动作与轮询间隔，**不改表结构**，回滚老版本无需迁移数据。
+
 回滚到上一个可用版本（数据卷不动，业务数据保留）：
 
 ```bash

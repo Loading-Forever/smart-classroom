@@ -28,7 +28,7 @@
 - `classroom/101/sensor/override`（平台 -> 网关，演示手动设定传感器模拟值）：
   {"metric":"co2","value":1200,"reset":false,"source":"teacher","ts":"..."}；
   metric 取 temperature/humidity/light/co2/occupancy/smoke，reset=true 恢复自动
-  （metric 为空表示全部恢复）。设定写入网关 SensorSim 状态，下一帧仍经规则引擎、
+  （metric 为空表示全部恢复）。设定写入网关 SensorSim 状态后立即做一次规则评估，
   sensor/data 上报与平台入库；人数/烟雾保持设定，其余指标从设定值按闭环模型演化。
 - `classroom/101/alarm`（网关 -> 平台，告警事件）：
   {"level":"info|warning|critical","type":"co2_high|light_low|temp_high|temp_low|smoke|empty","message":"CO2 浓度 1120ppm 超过 1000ppm 阈值","value":1120,"ts":"..."}
@@ -57,14 +57,17 @@
 
 ## 3. 规则对象结构（control_rule 表 + MQTT 同步共用）
 {"id":1,"name":"CO2超标开新风","enabled":true,"level":"warning",
- "conditions":[{"metric":"co2","operator":">","value":1000}],
- "actions":[{"device":"fresh_air","action":"on","params":{}}]}
+ "conditions":[{"metric":"co2","operator":">","value":1000,"hysteresis":50}],
+ "actions":[{"device":"fresh_air","action":"on","params":{}},
+            {"device":"fresh_air","action":"off","params":{},"when":"reset"}]}
+- actions 每项可带 when 字段：trigger（默认，条件首次满足时执行）/ reset（复位动作：数值回到复位阈值另一侧、规则复位时执行）。复位动作用来把执行器带回待机态，如 CO2 规则 >1000 开新风、<=950 关新风。没有 when 字段的动作等价于 trigger，老规则行为不变。
 - metric 取值：temperature / humidity / light / co2 / occupancy / smoke
 - operator：> / < / >= / <= / == / !=；conditions 多条之间为 AND
 - duration_s（可选）：条件持续满足该秒数才触发（如无人 10 分钟：metric=occupancy, operator===, value=0, duration_s=600）。计时用数据自带时间戳（sensor/data 的 ts 字段），不用网关处理时钟。
 - 迟滞 hysteresis（可选，写在条件里，单位与阈值相同）：已触发的规则只有当数值回到复位阈值另一侧才复位，挡阈值边缘毛刺。以 > 为例，阈值 1000、迟滞 50：数值 > 1000 触发，数值 <= 950 才复位，1000 与 950 之间是保持带；< 与之对称。== / != 无迟滞，复位口径与触发口径相同。种子规则迟滞：R1 50ppm（复位 <=950）、R2 50lux（复位 >=350）、R3 1℃（复位 <=25）、R4 1℃（复位 >=19）。
 - 容错 grace_ticks（可选，写在规则里，单位为连续不满足的读数条数）：持续计时中的规则允许连续 grace_ticks 条读数不满足而不归零计时，超过才归零。R5 grace_ticks=2（人数偶尔跳变 1~2 条读数不打断 600 秒计时）。
-- 种子规则（6 条，对应已确认阈值）：R1 CO2>1000 开新风+warning 告警；R2 光照<300 开灯；R3 温度>26 开空调制冷 24℃；R4 温度<18 开空调制热 24℃；R5 无人 10 分钟关灯关空调；R6 烟雾检出 critical 告警+开新风。
+- 响应时延：阈值规则 duration_s 为空，数据一到达就评估执行；演示手动设定（sensor/override）后网关用设定值做一次即时评估并立刻下发动作，不再等下一个采集周期；看板 1 秒刷新一次执行器状态。
+- 种子规则（6 条，对应已确认阈值）：R1 CO2>1000 开新风+warning 告警，<=950 关新风（复位动作）；R2 光照<300 开灯（不设复位动作：灯光本身会抬高光照，加了会在 300~350 之间自激开关）；R3 温度>26 开空调制冷 24℃，<=25 关空调；R4 温度<18 开空调制热 24℃，>=19 关空调；R5 无人 10 分钟关灯关空调；R6 烟雾检出 critical 告警+开新风（不设复位动作，避免与 R1 抢新风）。
 
 ## 4. 数据库（12 张表，SQLAlchemy 建模，表名与实验二一致）
 sys_user, classroom, schedule, device, sensor_data, control_rule, attendance_record, focus_record, alarm_record, control_log, occupancy_record, scene_mode。
