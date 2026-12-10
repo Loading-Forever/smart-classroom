@@ -1,30 +1,30 @@
 {
-  "generated_at": "2026-12-10T08:59:16+00:00",
+  "generated_at": "2026-12-10T10:12:49+00:00",
   "round": "manual",
-  "git_commit": "369d3b5",
-  "duration_s": 45.36,
+  "git_commit": "e854d47",
+  "duration_s": 45.72,
   "ok": true,
   "summary": {
-    "total": 270,
-    "passed": 269,
+    "total": 281,
+    "passed": 280,
     "failed": 0,
     "errors": 0,
     "skipped": 1,
     "expected_failures": 0,
     "unexpected_successes": 0,
-    "subtests": 671,
+    "subtests": 691,
     "subtest_failures": 0
   },
   "suites": {
     "components": {
-      "total": 64,
-      "passed": 64,
+      "total": 68,
+      "passed": 68,
       "failed": 0,
       "errors": 0,
       "skipped": 0,
       "expected_failures": 0,
       "unexpected_successes": 0,
-      "subtests": 12,
+      "subtests": 23,
       "subtest_failures": 0,
       "duration_s": 0.05
     },
@@ -38,19 +38,19 @@
       "unexpected_successes": 0,
       "subtests": 32,
       "subtest_failures": 0,
-      "duration_s": 0.81
+      "duration_s": 0.97
     },
     "api": {
-      "total": 42,
-      "passed": 42,
+      "total": 45,
+      "passed": 45,
       "failed": 0,
       "errors": 0,
       "skipped": 0,
       "expected_failures": 0,
       "unexpected_successes": 0,
-      "subtests": 41,
+      "subtests": 50,
       "subtest_failures": 0,
-      "duration_s": 6.09
+      "duration_s": 6.75
     },
     "api_matrix": {
       "total": 49,
@@ -62,7 +62,7 @@
       "unexpected_successes": 0,
       "subtests": 332,
       "subtest_failures": 0,
-      "duration_s": 3.96
+      "duration_s": 3.75
     },
     "mqtt_integration": {
       "total": 35,
@@ -74,11 +74,11 @@
       "unexpected_successes": 0,
       "subtests": 254,
       "subtest_failures": 0,
-      "duration_s": 30.83
+      "duration_s": 30.92
     },
     "frontend_contract": {
-      "total": 25,
-      "passed": 25,
+      "total": 29,
+      "passed": 29,
       "failed": 0,
       "errors": 0,
       "skipped": 0,
@@ -86,7 +86,7 @@
       "unexpected_successes": 0,
       "subtests": 0,
       "subtest_failures": 0,
-      "duration_s": 0.18
+      "duration_s": 0.1
     },
     "deployment_config": {
       "total": 28,
@@ -98,7 +98,7 @@
       "unexpected_successes": 0,
       "subtests": 0,
       "subtest_failures": 0,
-      "duration_s": 0.06
+      "duration_s": 0.07
     }
   },
   "performance": {
@@ -109,46 +109,46 @@
         "samples": 200,
         "errors": 0,
         "error_rate": 0.0,
-        "mean_ms": 2.43,
-        "p50_ms": 2.44,
-        "p95_ms": 3.36,
-        "p99_ms": 7.32,
-        "max_ms": 11.69,
-        "throughput_rps": 401.7
+        "mean_ms": 2.48,
+        "p50_ms": 2.53,
+        "p95_ms": 3.47,
+        "p99_ms": 8.13,
+        "max_ms": 9.89,
+        "throughput_rps": 392.2
       },
       "concurrent_read_8x25": {
         "samples": 200,
         "errors": 0,
         "error_rate": 0.0,
-        "mean_ms": 30.69,
-        "p50_ms": 29.25,
-        "p95_ms": 38.36,
-        "p99_ms": 72.72,
-        "max_ms": 74.34,
-        "throughput_rps": 257.4,
+        "mean_ms": 29.92,
+        "p50_ms": 28.22,
+        "p95_ms": 38.44,
+        "p99_ms": 80.34,
+        "max_ms": 86.33,
+        "throughput_rps": 262.1,
         "concurrency": 8
       },
       "login": {
         "samples": 50,
         "errors": 0,
         "error_rate": 0.0,
-        "mean_ms": 2.38,
-        "p50_ms": 2.4,
-        "p95_ms": 4.12,
-        "p99_ms": 4.31,
-        "max_ms": 4.31,
-        "throughput_rps": 409.3
+        "mean_ms": 2.01,
+        "p50_ms": 1.92,
+        "p95_ms": 2.46,
+        "p99_ms": 3.32,
+        "max_ms": 3.32,
+        "throughput_rps": 479.6
       },
       "manual_control_write": {
         "samples": 30,
         "errors": 0,
         "error_rate": 0.0,
-        "mean_ms": 13.22,
-        "p50_ms": 5.35,
-        "p95_ms": 32.81,
-        "p99_ms": 39.66,
-        "max_ms": 39.66,
-        "throughput_rps": 75.0
+        "mean_ms": 4.85,
+        "p50_ms": 4.43,
+        "p95_ms": 5.73,
+        "p99_ms": 11.9,
+        "max_ms": 11.9,
+        "throughput_rps": 203.4
       }
     }
   },

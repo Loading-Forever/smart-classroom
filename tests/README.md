@@ -38,7 +38,7 @@ bash scripts/run_tests.sh
 - `test_properties.py` 27 项：规则随机不变量、传感器/缓冲/调度/专注度/考勤性质。
 - `test_api_matrix.py` 49 项、332 subTest：全端点矩阵、安全与并发。
 - `test_mqtt_integration.py` 35 项（默认 34 + soak 跳过 1）、254 subTest：真实 broker/后端/网关、1200 条聚合完整性、断网补传、非法消息。
-- `test_frontend_contract.py` 25 项；`test_deployment_config.py` 28 项（静态，未实机 Docker）。
-- 合计 270 方法（CO2闭环新增4项后）、671 subTest（首轮实测）。轮次记录 `tests/results/rounds.jsonl`，用 `--round` 命名。
+- `test_frontend_contract.py` 29 项；`test_deployment_config.py` 28 项（静态，未实机 Docker）。
+- 合计 281 方法（传感器手动调节新增11项后，280 通过、1 短时 soak 跳过）、691 subTest。轮次记录 `tests/results/rounds.jsonl`，用 `--round` 命名。
 - 长稳：`python tests/soak_test.py` 默认有效运行 11400 秒（>3 小时），检查点与断点恢复，状态在 `~/workspace/goals/goal-4/hidden_files/exp4-soak/`；`--status` 查看进度。短时 MQTT soak 见 test_mqtt_integration 的 env 说明。
 - 生命周期文档：`docs/TEST_PLAN.md`、`docs/TRACEABILITY.md`、`docs/DEFECT_LOG.md`。

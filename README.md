@@ -50,9 +50,11 @@ SCENARIO=co2-high bash scripts/start_all.sh   # CO2 冲高，触发 R1 开新风
 SCENARIO=light-low bash scripts/start_all.sh   # 光照拉低，触发 R2 开灯
 ```
 
+教师/管理员登录大屏后，每个传感器卡片旁都有“调节”按钮：温度、湿度、光照、CO2、人数可输入数值点“确定”，也可一键设为越阈值；烟雾可直接触发/恢复。设定先经后端鉴权、落控制日志，再由 MQTT 下发到网关传感器模拟状态，下一帧读数经本地规则引擎、MQTT 上报和后端入库，因此能看到新风、灯光、空调等设备真实响应。学生只读，不显示调节按钮。点“恢复自动”或页眉“全部恢复自动”可结束手动设定。
+
 ## 测试
 ```bash
-bash scripts/run_tests.sh                    # 实验四统一测试：组件64 + API42 + 性能，结果写 tests/results/latest.json
+bash scripts/run_tests.sh                    # 实验四统一测试：281 方法 + 性能，结果写 tests/results/latest.json
 .venv/bin/python gateway/test_rule_engine.py  # 规则引擎回归测试（迟滞、容错、时间戳计时、上升沿、热重载）
 .venv/bin/python platform/smoke_test.py       # 后端冒烟测试（需 broker 与后端已启动）
 bash scripts/integration_check.sh           # 整点联调：课前 20 分钟触发 + 考勤 30 秒一条（约 12 分钟，自动恢复课表）

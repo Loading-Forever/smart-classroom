@@ -25,6 +25,11 @@
   {"device":"light","action":"on","success":true,"source":"rule","rule_id":2,"ts":"..."}
 - `classroom/101/rule/config`（平台 -> 网关，规则全量同步，平台每次改规则后发布）：
   {"rules":[{规则对象，见第 3 节}],"ts":"..."}
+- `classroom/101/sensor/override`（平台 -> 网关，演示手动设定传感器模拟值）：
+  {"metric":"co2","value":1200,"reset":false,"source":"teacher","ts":"..."}；
+  metric 取 temperature/humidity/light/co2/occupancy/smoke，reset=true 恢复自动
+  （metric 为空表示全部恢复）。设定写入网关 SensorSim 状态，下一帧仍经规则引擎、
+  sensor/data 上报与平台入库；人数/烟雾保持设定，其余指标从设定值按闭环模型演化。
 - `classroom/101/alarm`（网关 -> 平台，告警事件）：
   {"level":"info|warning|critical","type":"co2_high|light_low|temp_high|temp_low|smoke|empty","message":"CO2 浓度 1120ppm 超过 1000ppm 阈值","value":1120,"ts":"..."}
 - `classroom/101/attendance`（网关 -> 平台，考勤事件，模拟）：
@@ -39,6 +44,7 @@
 - POST /api/auth/login {username,password} -> {token, role, username}；token 格式 demo-<role>-<username>；其余接口需在 Header 带 Authorization: Bearer <token>（原型级校验：token 非空且前缀 demo- 即可，报告中写明）。
 - GET /api/sensor/latest?room=101 -> 最新一条传感器数据
 - GET /api/sensor/history?room=101&minutes=60 -> 最近 N 分钟数据（分钟级聚合，平台侧落库时即聚合）
+- POST /api/sensor/override {metric,value} 或 {metric,reset:true} / {reset:true} -> 教师/管理员演示设定传感器模拟值（学生 403，范围校验 422）；请求落 control_log 并经 MQTT 下发网关
 - GET /api/devices / POST /api/devices / PATCH /api/devices/{id} / DELETE /api/devices/{id}
 - GET /api/rules / POST /api/rules / PATCH /api/rules/{id} / DELETE /api/rules/{id}；改规则后后端必须向 classroom/101/rule/config 发布全量规则。
 - POST /api/control {device, action, params} -> 手动控制（经 MQTT 下发，返回执行结果查询方式）
@@ -74,6 +80,6 @@ sys_user, classroom, schedule, device, sensor_data, control_rule, attendance_rec
 
 ## 6. 前端要点
 - 页面：/login、/（监控大屏）、/devices、/rules、/alarms、/attendance；顶部显示教室、时间、登录角色。
-- 大屏：当前值卡片（温度/湿度/光照/CO2/人数/烟雾/课堂专注度模拟分）+ ECharts 实时折线（温度、CO2、光照三条线，2 秒轮询 /api/sensor/history 刷新）+ 执行器状态 + 最新告警。
+- 大屏：当前值卡片（温度/湿度/光照/CO2/人数/烟雾/课堂专注度模拟分）+ ECharts 实时折线（温度、CO2、光照三条线，2 秒轮询 /api/sensor/history 刷新）+ 执行器状态 + 最新告警。教师/管理员每个传感器卡片旁有“调节”按钮，可输入数值点“确定”、一键越阈值、取消或恢复自动；学生只读不显示。
 - 规则页：表格列出规则，支持新增/编辑/启用开关/删除；调用后端 /api/rules。
 - 登录页：三个演示账号一键填入按钮。

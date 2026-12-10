@@ -4,6 +4,7 @@
       <h2>{{ isStudent ? '教室 101 · 环境实时看板' : isTeacher ? '授课大屏 · 教室 101' : '监控大屏 · 教室 101' }}</h2>
       <span class="muted" v-if="latestTs">最新数据：{{ latestTs }}（每 2 秒刷新）</span>
       <span class="muted" v-else>正在加载传感器数据…</span>
+      <button v-if="canControl" class="btn btn-sm" @click="resetAllSensors">全部恢复自动</button>
     </div>
     <p class="err" v-if="err">{{ err }}</p>
 
@@ -47,21 +48,37 @@
           <div class="stat-label">温度</div>
           <div class="stat-value">{{ fmt1(temp) }} <span class="unit">°C</span></div>
           <div class="stat-note">正常范围 18–26°C</div>
+          <SensorAdjust v-if="canControl" metric="temperature" label="温度" :current="temp" unit="°C" :min="10" :max="35" :step="0.5" :preset="30" preset-label="设为30°C" @applied="refresh" />
         </div>
         <div class="card stat">
           <div class="stat-label">湿度</div>
           <div class="stat-value">{{ fmt1(humidity) }} <span class="unit">%RH</span></div>
           <div class="stat-note">相对湿度</div>
+          <SensorAdjust v-if="canControl" metric="humidity" label="湿度" :current="humidity" unit="%RH" :min="0" :max="100" :step="1" :preset="80" preset-label="设为80%" @applied="refresh" />
         </div>
         <div class="card stat" :class="{ alert: lightAlert }">
           <div class="stat-label">光照</div>
           <div class="stat-value">{{ fmt1(light) }} <span class="unit">lux</span></div>
           <div class="stat-note">低于 300 lux 触发开灯规则</div>
+          <SensorAdjust v-if="canControl" metric="light" label="光照" :current="light" unit="lux" :min="0" :max="2000" :step="10" :preset="200" preset-label="设为200 lux" @applied="refresh" />
         </div>
         <div class="card stat" :class="{ alert: co2Alert }">
           <div class="stat-label">CO₂</div>
           <div class="stat-value">{{ fmt1(co2) }} <span class="unit">ppm</span></div>
           <div class="stat-note">超过 1000 ppm 告警</div>
+          <SensorAdjust v-if="canControl" metric="co2" label="CO₂" :current="co2" unit="ppm" :min="400" :max="3000" :step="10" :preset="1200" preset-label="设为1200 ppm" @applied="refresh" />
+        </div>
+        <div class="card stat">
+          <div class="stat-label">在室人数</div>
+          <div class="stat-value">{{ occupancy === null ? '—' : occupancy }} <span class="unit">人</span></div>
+          <div class="stat-note">无人 10 分钟关灯关空调</div>
+          <SensorAdjust v-if="canControl" metric="occupancy" label="在室人数" :current="occupancy" unit="人" :min="0" :max="60" :step="1" :preset="0" preset-label="设为0人" @applied="refresh" />
+        </div>
+        <div class="card stat" :class="{ alert: smokeAlert }">
+          <div class="stat-label">烟雾状态</div>
+          <div class="stat-value">{{ smoke === null ? '—' : smoke ? '检出烟雾' : '正常' }}</div>
+          <div class="stat-note">烟雾为最高级告警</div>
+          <SensorAdjust v-if="canControl" metric="smoke" label="烟雾" :current="smoke" @applied="refresh" />
         </div>
       </div>
       <div class="two-col">
@@ -121,31 +138,37 @@
         <div class="stat-label">温度</div>
         <div class="stat-value">{{ fmt1(temp) }} <span class="unit">°C</span></div>
         <div class="stat-note">正常范围 18–26°C</div>
+          <SensorAdjust v-if="canControl" metric="temperature" label="温度" :current="temp" unit="°C" :min="10" :max="35" :step="0.5" :preset="30" preset-label="设为30°C" @applied="refresh" />
       </div>
       <div class="card stat">
         <div class="stat-label">湿度</div>
         <div class="stat-value">{{ fmt1(humidity) }} <span class="unit">%RH</span></div>
         <div class="stat-note">相对湿度</div>
+          <SensorAdjust v-if="canControl" metric="humidity" label="湿度" :current="humidity" unit="%RH" :min="0" :max="100" :step="1" :preset="80" preset-label="设为80%" @applied="refresh" />
       </div>
       <div class="card stat" :class="{ alert: lightAlert }">
         <div class="stat-label">光照</div>
         <div class="stat-value">{{ fmt1(light) }} <span class="unit">lux</span></div>
         <div class="stat-note">低于 300 lux 触发开灯规则</div>
+          <SensorAdjust v-if="canControl" metric="light" label="光照" :current="light" unit="lux" :min="0" :max="2000" :step="10" :preset="200" preset-label="设为200 lux" @applied="refresh" />
       </div>
       <div class="card stat" :class="{ alert: co2Alert }">
         <div class="stat-label">CO₂</div>
         <div class="stat-value">{{ fmt1(co2) }} <span class="unit">ppm</span></div>
         <div class="stat-note">超过 1000 ppm 告警</div>
+          <SensorAdjust v-if="canControl" metric="co2" label="CO₂" :current="co2" unit="ppm" :min="400" :max="3000" :step="10" :preset="1200" preset-label="设为1200 ppm" @applied="refresh" />
       </div>
       <div class="card stat">
         <div class="stat-label">在室人数</div>
         <div class="stat-value">{{ occupancy === null ? '—' : occupancy }} <span class="unit">人</span></div>
         <div class="stat-note">无人 10 分钟关灯关空调</div>
+          <SensorAdjust v-if="canControl" metric="occupancy" label="在室人数" :current="occupancy" unit="人" :min="0" :max="60" :step="1" :preset="0" preset-label="设为0人" @applied="refresh" />
       </div>
       <div class="card stat" :class="{ alert: smokeAlert }">
         <div class="stat-label">烟雾状态</div>
         <div class="stat-value">{{ smoke === null ? '—' : smoke ? '检出烟雾' : '正常' }}</div>
         <div class="stat-note">烟雾为最高级告警</div>
+          <SensorAdjust v-if="canControl" metric="smoke" label="烟雾" :current="smoke" @applied="refresh" />
       </div>
       <div class="card stat">
         <div class="stat-label">课堂专注度（模拟）</div>
@@ -199,6 +222,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import * as echarts from 'echarts'
 import { get, post, patch, asArray, showError, canOperate, currentRole } from '../api.js'
+import SensorAdjust from '../components/SensorAdjust.vue'
 
 // 手动开关执行器是课堂操作（实验一 UC07：任课教师），学生只读，不显示开关按钮
 const canControl = canOperate()
@@ -234,10 +258,11 @@ function num(v) {
   if (typeof v === 'object') return typeof v.avg === 'number' ? v.avg : null
   return typeof v === 'number' ? v : null
 }
-const temp = computed(() => num(latest.value.temperature))
-const humidity = computed(() => num(latest.value.humidity))
-const light = computed(() => num(latest.value.light))
-const co2 = computed(() => num(latest.value.co2))
+const exact = ref({})
+const temp = computed(() => exact.value.temperature ?? num(latest.value.temperature))
+const humidity = computed(() => exact.value.humidity ?? num(latest.value.humidity))
+const light = computed(() => exact.value.light ?? num(latest.value.light))
+const co2 = computed(() => exact.value.co2 ?? num(latest.value.co2))
 const latestTs = computed(() => fmtTime(latest.value.minute_ts || latest.value.ts || latest.value.time || latest.value.created_at))
 const tempAlert = computed(() => temp.value !== null && (temp.value < 18 || temp.value > 26))
 const co2Alert = computed(() => co2.value !== null && co2.value > 1000)
@@ -316,6 +341,21 @@ async function refresh() {
         }
       })
       // 烟雾：后端 sensor 聚合无 smoke 字段，取烟雾传感器设备 state
+      const parseState = (code, re) => {
+        const d = list.find((x) => x.code === code)
+        const m = d && String(d.state || '').match(re)
+        return m ? Number(m[1]) : null
+      }
+      const th = list.find((d) => d.code === 'temp_humidity')
+      const thm = th && String(th.state || '').match(/([\d.]+)℃(?:\/([\d.]+)%)?/)
+      exact.value = {
+        temperature: thm ? Number(thm[1]) : null,
+        humidity: thm && thm[2] ? Number(thm[2]) : null,
+        light: parseState('light_sensor', /([\d.]+)lux/),
+        co2: parseState('co2_sensor', /([\d.]+)ppm/),
+      }
+      const pir = parseState('pir_sensor', /(\d+)人/)
+      if (pir !== null) occupancy.value = pir
       const smokeDev = list.find((d) => d.code === 'smoke_sensor')
       if (smokeDev) smoke.value = isOn(smokeDev)
       else if (typeof latest.value.smoke === 'boolean') smoke.value = latest.value.smoke
@@ -354,6 +394,15 @@ function updateChart(rows) {
       { name: '光照 (lux)', type: 'line', smooth: true, showSymbol: false, data: rows.map((r) => num(r.light)) },
     ],
   })
+}
+
+async function resetAllSensors() {
+  try {
+    const data = await post('/api/sensor/override', { reset: true })
+    if (data && data.published === false) throw new Error('MQTT 未连接，恢复自动未下发到网关')
+    alert('已恢复全部自动模拟')
+    refresh()
+  } catch (e) { showError(e) }
 }
 
 async function control(d, action) {

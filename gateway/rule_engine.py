@@ -134,6 +134,22 @@ class RuleEngine:
     def reload(self):
         return self.load()
 
+    def reset_for_metric(self, metric):
+        """演示手动设定某指标后，清除含该指标规则的上升沿/计时状态。
+
+        这样即使执行器已因先前越阈值开启、规则仍在迟滞保持带内，
+        新设定也能在下一帧被重新评估；持续时间规则仍须重新计时。
+        """
+        reset_ids = []
+        for rule in self.rules:
+            if any(c.get("metric") == metric for c in rule.get("conditions", [])):
+                rid = rule.get("id")
+                self._triggered.discard(rid)
+                self._satisfied_since.pop(rid, None)
+                self._missed.pop(rid, None)
+                reset_ids.append(rid)
+        return reset_ids
+
     def evaluate(self, reading, now=None):
         """评估一条传感器数据，返回触发事件列表。
 

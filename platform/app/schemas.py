@@ -170,3 +170,49 @@ class SceneOut(BaseModel):
     name: str
     description: str = ""
     params: list
+
+
+# ---- sensor demo override ----
+SENSOR_OVERRIDE_RANGES = {
+    "temperature": (10.0, 35.0),
+    "humidity": (0.0, 100.0),
+    "light": (0.0, 2000.0),
+    "co2": (400.0, 3000.0),
+    "occupancy": (0, 60),
+}
+
+
+class SensorOverrideRequest(BaseModel):
+    """演示手动设定传感器模拟值；reset=true 时恢复自动模拟。"""
+
+    metric: Optional[Literal[
+        "temperature", "humidity", "light", "co2", "occupancy", "smoke"]] = None
+    value: Any = None
+    reset: bool = False
+
+    @model_validator(mode="after")
+    def _validate_value(self):
+        if self.reset:
+            if self.value is not None:
+                raise ValueError("恢复自动时不能同时传 value")
+            return self
+        if self.metric is None:
+            raise ValueError("metric 必填")
+        if self.metric == "smoke":
+            if not isinstance(self.value, bool):
+                raise ValueError("smoke 必须是布尔值")
+            return self
+        if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
+            raise ValueError(f"{self.metric} 必须是数值")
+        if not math.isfinite(self.value):
+            raise ValueError(f"{self.metric} 必须是有限数")
+        lo, hi = SENSOR_OVERRIDE_RANGES[self.metric]
+        if not lo <= self.value <= hi:
+            raise ValueError(f"{self.metric} 必须在 {lo} 到 {hi} 之间")
+        if self.metric == "occupancy":
+            if int(self.value) != self.value:
+                raise ValueError("occupancy 必须是整数")
+            self.value = int(self.value)
+        else:
+            self.value = float(self.value)
+        return self

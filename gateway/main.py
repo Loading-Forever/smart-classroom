@@ -32,6 +32,7 @@ try:
     from .mqtt_client import (
         GatewayMQTT, TOPIC_ALARM, TOPIC_CONTROL_CMD, TOPIC_CONTROL_RESULT,
         TOPIC_FOCUS, TOPIC_RULE_CONFIG, TOPIC_SENSOR_DATA,
+        TOPIC_SENSOR_OVERRIDE,
     )
     from .pre_scheduler import PREP_ACTIONS, check_due, load_schedule, prep_minutes
     from .rule_engine import RuleEngine
@@ -46,6 +47,7 @@ except ImportError:  # 直接 python gateway/main.py 运行时
     from mqtt_client import (
         GatewayMQTT, TOPIC_ALARM, TOPIC_CONTROL_CMD, TOPIC_CONTROL_RESULT,
         TOPIC_FOCUS, TOPIC_RULE_CONFIG, TOPIC_SENSOR_DATA,
+        TOPIC_SENSOR_OVERRIDE,
     )
     from pre_scheduler import PREP_ACTIONS, check_due, load_schedule, prep_minutes
     from rule_engine import RuleEngine
@@ -177,6 +179,21 @@ class Gateway:
                     self._execute_actions(
                         [{"device": device, "action": action, "params": params}],
                         source="manual", rule_id=payload.get("rule_id"))
+                elif topic == TOPIC_SENSOR_OVERRIDE:
+                    metric = payload.get("metric")
+                    try:
+                        if payload.get("reset") is True:
+                            reset = self.sim.reset_override(metric)
+                            log.info("传感器恢复自动模拟：%s", reset)
+                        elif payload.get("reset") in (None, False) and "value" in payload:
+                            value = self.sim.apply_override(metric, payload.get("value"))
+                            reset_rules = self.rules.reset_for_metric(metric)
+                            log.info("传感器手动设定：%s=%s，相关规则重新评估 %s",
+                                     metric, value, reset_rules)
+                        else:
+                            log.warning("sensor/override 字段非法，已忽略：%r", payload)
+                    except (TypeError, ValueError) as exc:
+                        log.warning("sensor/override 校验失败，已忽略：%s；%r", exc, payload)
                 elif topic == TOPIC_RULE_CONFIG:
                     rules = payload.get("rules")
                     if self._valid_rules(rules):
@@ -289,6 +306,8 @@ class Gateway:
                     log.warning("离线运行中，已缓冲 %d 条；采集与规则引擎继续本地运行",
                                 self.store.pending_count())
 
+                # 0) 先处理入站命令，手动设定能进入本帧读数
+                self._drain_inbound()
                 # 1) 采集
                 reading = self.sim.next_reading(interval_s=self.interval, devices=self.devices.snapshot())
                 self._last_reading_at = now_beijing()

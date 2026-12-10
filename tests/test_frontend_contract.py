@@ -57,7 +57,7 @@ console.log(JSON.stringify(out));
 class TestFrontendStaticContract(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.router=read('frontend/src/router/index.js'); cls.app=read('frontend/src/App.vue'); cls.api=read('frontend/src/api.js')
+        cls.router=read('frontend/src/router/index.js'); cls.app=read('frontend/src/App.vue'); cls.api=read('frontend/src/api.js'); cls.dashboard=read('frontend/src/views/Dashboard.vue'); cls.adjust=read('frontend/src/components/SensorAdjust.vue')
     def test_routes_all_present(self):
         for p in ("'/login'","'/'","'/devices'","'/rules'","'/alarms'","'/attendance'"): self.assertIn(p,self.router)
     def test_student_only_dashboard_route(self):
@@ -74,4 +74,24 @@ class TestFrontendStaticContract(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(REPO,f'frontend/src/views/{v}.vue')))
     def test_package_build_script(self):
         pkg=json.loads(read('frontend/package.json')); self.assertEqual(pkg['scripts']['build'],'vite build')
+
+class TestSensorAdjustContract(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dashboard=read('frontend/src/views/Dashboard.vue')
+        cls.adjust=read('frontend/src/components/SensorAdjust.vue')
+    def test_adjust_posts_to_backend_override(self):
+        self.assertIn("/api/sensor/override",self.adjust)
+        self.assertIn("确定",self.adjust); self.assertIn("取消",self.adjust)
+        self.assertIn("恢复自动",self.adjust)
+    def test_all_metrics_have_adjust_controls(self):
+        for metric in ('temperature','humidity','light','co2','occupancy','smoke'):
+            self.assertIn(f'metric="{metric}"',self.dashboard)
+        self.assertGreaterEqual(self.dashboard.count('<SensorAdjust'),12)
+    def test_adjust_only_for_operators(self):
+        self.assertNotIn('<SensorAdjust metric',self.dashboard)
+        self.assertEqual(self.dashboard.count('<SensorAdjust v-if="canControl"'),12)
+    def test_smoke_uses_switch_actions(self):
+        self.assertIn('触发烟雾',self.adjust); self.assertIn('烟雾正常',self.adjust)
+
 if __name__=='__main__': unittest.main()

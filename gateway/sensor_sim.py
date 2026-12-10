@@ -31,6 +31,37 @@ def _in_class_window(now):
     return False
 
 
+OVERRIDE_RANGES = {
+    "temperature": (10.0, 35.0),
+    "humidity": (0.0, 100.0),
+    "light": (0.0, 2000.0),
+    "co2": (400.0, 3000.0),
+    "occupancy": (0, 60),
+}
+
+
+def validate_override(metric, value):
+    """校验演示手动设定；返回规范化值，非法抛 ValueError。"""
+    if metric == "smoke":
+        if not isinstance(value, bool):
+            raise ValueError("smoke 必须是布尔值")
+        return value
+    if metric not in OVERRIDE_RANGES:
+        raise ValueError(f"未知传感器指标: {metric}")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{metric} 必须是数值")
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValueError(f"{metric} 必须是有限数")
+    lo, hi = OVERRIDE_RANGES[metric]
+    if not lo <= value <= hi:
+        raise ValueError(f"{metric} 必须在 {lo} 到 {hi} 之间")
+    if metric == "occupancy":
+        if int(value) != value:
+            raise ValueError("occupancy 必须是整数")
+        return int(value)
+    return float(value)
+
+
 class SensorSim:
     def __init__(self, scenario=None, seed=None):
         self.scenario = scenario or os.environ.get("SCENARIO", "normal")
@@ -42,6 +73,44 @@ class SensorSim:
         self.light = 500.0
         self.elapsed_s = 0.0  # 自启动以来的秒数（场景爬升用）
         self._tick = 0
+        self.smoke = False
+        self._smoke_override = None
+        self._occupancy_override = None
+        self._exact_next = set()
+
+    def apply_override(self, metric, value):
+        """把演示设定写入模拟器状态；下一帧原样上报，随后按闭环模型演化。
+
+        人数与烟雾为保持型设定，直到恢复自动；其余指标是状态注入，
+        不会冻结数值。返回规范化后的设定值。
+        """
+        value = validate_override(metric, value)
+        if metric == "smoke":
+            self._smoke_override = value
+            self.smoke = value
+        elif metric == "occupancy":
+            self._occupancy_override = value
+            self.occupancy = value
+            self._exact_next.add(metric)
+        else:
+            setattr(self, metric, value)
+            self._exact_next.add(metric)
+        return value
+
+    def reset_override(self, metric=None):
+        """恢复自动模拟。metric=None 时恢复全部；当前状态保留并继续演化。"""
+        metrics = [metric] if metric else [
+            "temperature", "humidity", "light", "co2", "occupancy", "smoke"]
+        for name in metrics:
+            if name not in OVERRIDE_RANGES and name != "smoke":
+                raise ValueError(f"未知传感器指标: {name}")
+            self._exact_next.discard(name)
+            if name == "occupancy":
+                self._occupancy_override = None
+            elif name == "smoke":
+                self._smoke_override = None
+                self.smoke = False
+        return metrics
 
     def next_reading(self, interval_s=5.0, now=None, devices=None):
         now = now or now_beijing()
@@ -59,46 +128,56 @@ class SensorSim:
 
         # --- 温度：空调开时向设定温度收敛，关时向室温基准漂移 ---
         ac = devices.get("ac") or {}
-        if device_on("ac"):
-            temp_target = float(ac.get("temperature", 24) or 24)
-            self.temperature = approach(self.temperature, temp_target, 180.0)
-        else:
-            self.temperature = approach(self.temperature, 22.0, 600.0)
-        self.temperature += rng.uniform(-0.03, 0.03)
-        self.temperature = max(16.0, min(32.0, self.temperature))
+        if "temperature" not in self._exact_next:
+            if device_on("ac"):
+                temp_target = float(ac.get("temperature", 24) or 24)
+                self.temperature = approach(self.temperature, temp_target, 180.0)
+            else:
+                self.temperature = approach(self.temperature, 22.0, 600.0)
+            self.temperature += rng.uniform(-0.03, 0.03)
+        self.temperature = max(10.0, min(35.0, self.temperature))
         # --- 湿度：向 45% 缓慢漂移 ---
-        self.humidity += (45.0 - self.humidity) * 0.05 + rng.uniform(-1.0, 1.0)
-        self.humidity = max(30.0, min(65.0, self.humidity))
+        if "humidity" not in self._exact_next:
+            self.humidity += (45.0 - self.humidity) * 0.05 + rng.uniform(-1.0, 1.0)
+        self.humidity = max(0.0, min(100.0, self.humidity))
 
         # --- 在室人数：上课时段 25~35，课间/非上课时段 0~5 ---
-        if self.scenario == "empty":
+        if self._occupancy_override is not None:
+            self.occupancy = self._occupancy_override
+        elif self.scenario == "empty":
             target_lo, target_hi = 0, 0
         elif _in_class_window(now):
             target_lo, target_hi = 25, 35
         else:
             target_lo, target_hi = 0, 5
-        target = rng.randint(target_lo, target_hi)
-        # 人数平滑移动（课间随机进出，不跳变）
-        step = rng.randint(0, 3)
-        if self.occupancy < target:
-            self.occupancy = min(target, self.occupancy + step)
-        elif self.occupancy > target:
-            self.occupancy = max(target, self.occupancy - step)
-        if self.scenario == "empty":
-            self.occupancy = 0
+        if self._occupancy_override is None:
+            target = rng.randint(target_lo, target_hi)
+            # 人数平滑移动（课间随机进出，不跳变）
+            step = rng.randint(0, 3)
+            if self.occupancy < target:
+                self.occupancy = min(target, self.occupancy + step)
+            elif self.occupancy > target:
+                self.occupancy = max(target, self.occupancy - step)
+            if self.scenario == "empty":
+                self.occupancy = 0
 
         # --- 光照：有状态收敛；灯开时叠加照明增益 ---
         light_target = 200.0 if self.scenario == "light-low" else 500.0
         if device_on("light"):
             brightness = float((devices.get("light") or {}).get("brightness", 100) or 100)
             light_target += 350.0 * max(0.0, min(brightness, 100.0)) / 100.0
-        self.light = approach(self.light, light_target, 20.0)
-        light = self.light + rng.randint(-15, 15)
-        if self.scenario == "light-low" and not device_on("light"):
-            light = max(150.0, min(250.0, light))
+        if "light" not in self._exact_next:
+            self.light = approach(self.light, light_target, 20.0)
+            light = self.light + rng.randint(-15, 15)
+            if self.scenario == "light-low" and not device_on("light"):
+                light = max(150.0, min(250.0, light))
+        else:
+            light = self.light
 
         # --- CO2 闭环：新风开时数分钟内下降，关且有人时逐步上升 ---
-        if device_on("fresh_air"):
+        if "co2" in self._exact_next:
+            pass
+        elif device_on("fresh_air"):
             co2_target = 650.0 + self.occupancy * 8.0
             self.co2 = approach(self.co2, co2_target, 90.0)
         else:
@@ -107,13 +186,18 @@ class SensorSim:
                 ramp = min(self.elapsed_s / 60.0, 1.0)
                 co2_target = max(co2_target, 700.0 + ramp * 550.0 + self.occupancy * 10.0)
             self.co2 = approach(self.co2, co2_target, 240.0)
-        self.co2 = max(400.0, min(2500.0, self.co2))
-        co2 = self.co2 + rng.randint(-4, 4)
+        self.co2 = max(400.0, min(3000.0, self.co2))
+        co2 = self.co2 if "co2" in self._exact_next else self.co2 + rng.randint(-4, 4)
 
         # --- 烟雾：默认 false；smoke 场景在启动后第 15~35 秒为 true ---
-        smoke = False
-        if self.scenario == "smoke" and 15 <= self.elapsed_s < 35:
-            smoke = True
+        if self._smoke_override is not None:
+            smoke = self._smoke_override
+        else:
+            smoke = False
+            if self.scenario == "smoke" and 15 <= self.elapsed_s < 35:
+                smoke = True
+        self.smoke = smoke
+        self._exact_next.clear()
 
         return {
             "room": ROOM,

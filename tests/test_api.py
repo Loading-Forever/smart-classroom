@@ -423,6 +423,41 @@ class TestReadEndpoints(ApiCase):
         self.assertEqual(status, 405)
 
 
+class TestSensorOverride(ApiCase):
+    def test_teacher_admin_override_published_and_logged(self):
+        for role in ("teacher", "admin"):
+            with self.subTest(role=role):
+                status, body, _ = req("POST", "/api/sensor/override", role=role,
+                                      body={"metric": "co2", "value": 1200})
+                data = self.assertEnvelopeOk(status, body)
+                self.assertTrue(data["published"])
+                self.assertIsInstance(data["log_id"], int)
+
+    def test_student_override_forbidden(self):
+        status, body, _ = req("POST", "/api/sensor/override", role="student",
+                              body={"metric": "co2", "value": 1200})
+        self.assertEqual(status, 403)
+        self.assertEqual(body["code"], 403)
+
+    def test_override_validation_and_reset(self):
+        for payload in ({"metric": "co2", "value": 99999},
+                        {"metric": "light", "value": "dark"},
+                        {"metric": "occupancy", "value": 1.5},
+                        {"metric": "smoke", "value": "yes"},
+                        {"metric": "unknown", "value": 1},
+                        {"value": 1},
+                        {"metric": "co2", "value": 1200, "reset": True}):
+            with self.subTest(payload=payload):
+                status, _, _ = req("POST", "/api/sensor/override",
+                                   role="teacher", body=payload)
+                self.assertEqual(status, 422)
+        status, body, _ = req("POST", "/api/sensor/override", role="teacher",
+                              body={"reset": True})
+        data = self.assertEnvelopeOk(status, body)
+        self.assertTrue(data["reset"])
+        self.assertTrue(data["published"])
+
+
 class TestKnownDefects(ApiCase):
     """断言为应有行为；当前实现达不到，记 expected failure。修复后请删标记。"""
 

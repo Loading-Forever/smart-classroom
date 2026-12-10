@@ -4,7 +4,8 @@
       classroom/101/alarm、classroom/101/attendance、classroom/101/occupancy、
       classroom/101/focus。
 发布：classroom/101/rule/config（全量规则，启动时 + 每次改规则后）、
-      classroom/101/control/cmd（手动控制 / 情景下发）。
+      classroom/101/control/cmd（手动控制 / 情景下发）、
+      classroom/101/sensor/override（演示手动设定传感器模拟值）。
 
 断线重连：reconnect_delay_set(1, 30)；broker_connected 标志供 /api/health 读取。
 每条消息用独立 DB 会话处理，异常只记日志、不让订阅线程崩溃。
@@ -37,6 +38,7 @@ TOPIC_OCCUPANCY = "classroom/101/occupancy"
 TOPIC_FOCUS = "classroom/101/focus"
 TOPIC_RULE_CONFIG = "classroom/101/rule/config"
 TOPIC_CONTROL_CMD = "classroom/101/control/cmd"
+TOPIC_SENSOR_OVERRIDE = "classroom/101/sensor/override"
 
 _client = None
 _lock = threading.Lock()
@@ -451,3 +453,12 @@ def start_mqtt():
     client.loop_start()
     logger.info("MQTT 订阅线程已启动")
     return client
+
+
+def publish_sensor_override(metric, value=None, reset=False, source="manual") -> bool:
+    """把演示设定下发给网关 SensorSim；不直接改数据库或前端显示。"""
+    payload = {"metric": metric, "reset": bool(reset),
+               "source": source, "ts": _now_iso()}
+    if not reset:
+        payload["value"] = value
+    return publish(TOPIC_SENSOR_OVERRIDE, payload)

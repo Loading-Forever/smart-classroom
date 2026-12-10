@@ -3,7 +3,7 @@
 - 连接 127.0.0.1:18883（amqtt，匿名），MQTT v3.1.1。
 - 断线重连：reconnect_delay_set(min_delay=1, max_delay=30)，
   loop_start() 后台线程自动重连；on_disconnect 只记日志，绝不退出进程。
-- on_connect 里重新订阅 control/cmd 与 rule/config（paho 2.x 重连后
+- on_connect 里重新订阅 control/cmd、rule/config 与 sensor/override（paho 2.x 重连后
   订阅不会自动恢复，必须显式重订阅）。
 - 入站消息先进队列（queue.Queue），由 main.py 主线程统一处理，
   避免在 paho 回调线程里直接碰规则引擎 / SQLite。
@@ -28,8 +28,9 @@ TOPIC_ALARM = "classroom/101/alarm"
 TOPIC_ATTENDANCE = "classroom/101/attendance"
 TOPIC_OCCUPANCY = "classroom/101/occupancy"
 TOPIC_FOCUS = "classroom/101/focus"
+TOPIC_SENSOR_OVERRIDE = "classroom/101/sensor/override"
 
-SUBSCRIBE_TOPICS = [TOPIC_CONTROL_CMD, TOPIC_RULE_CONFIG]
+SUBSCRIBE_TOPICS = [TOPIC_CONTROL_CMD, TOPIC_RULE_CONFIG, TOPIC_SENSOR_OVERRIDE]
 
 
 class GatewayMQTT:

@@ -629,5 +629,76 @@ class TestSensorSim(unittest.TestCase):
         self.assertLess(readings[-1]["temperature"], 27.0)
 
 
+class TestSensorOverride(EngineCase):
+    def test_override_exact_next_frame_then_evolves(self):
+        sim = SensorSim(scenario="normal", seed=7)
+        sim.apply_override("co2", 1200)
+        sim.apply_override("light", 200)
+        sim.apply_override("temperature", 30)
+        sim.apply_override("humidity", 80)
+        now = datetime(2026, 12, 10, 18, 30)
+        first = sim.next_reading(now=now, devices={})
+        self.assertEqual((first["co2"], first["light"], first["temperature"], first["humidity"]),
+                         (1200, 200, 30.0, 80.0))
+        second = sim.next_reading(now=now + timedelta(seconds=5), devices={
+            "fresh_air": {"state": "on"}, "light": {"state": "on", "brightness": 100},
+            "ac": {"state": "on", "temperature": 24}})
+        self.assertLess(second["co2"], 1200)
+        self.assertGreater(second["light"], 200)
+        self.assertLess(second["temperature"], 30.0)
+
+    def test_override_validation_rejects_illegal_values(self):
+        sim = SensorSim(scenario="normal", seed=1)
+        for metric, value in [("temperature", 99), ("humidity", -1),
+                              ("light", "dark"), ("co2", True),
+                              ("occupancy", 1.5), ("occupancy", 61),
+                              ("smoke", "yes"), ("unknown", 1)]:
+            with self.subTest(metric=metric, value=value):
+                with self.assertRaises(ValueError):
+                    sim.apply_override(metric, value)
+
+    def test_occupancy_smoke_hold_and_reset_auto(self):
+        sim = SensorSim(scenario="normal", seed=2)
+        sim.apply_override("occupancy", 0)
+        sim.apply_override("smoke", True)
+        now = datetime(2026, 12, 10, 18, 30)
+        for i in range(3):
+            r = sim.next_reading(now=now + timedelta(seconds=5*i))
+            self.assertEqual(r["occupancy"], 0)
+            self.assertTrue(r["smoke"])
+        sim.reset_override()
+        r = sim.next_reading(now=now + timedelta(seconds=20))
+        self.assertFalse(r["smoke"])
+
+    def test_override_co2_light_temperature_trigger_closed_loop(self):
+        cases = [
+            ("co2", 1200, rule(rid=1, metric="co2", operator=">", value=1000), "fresh_air"),
+            ("light", 200, rule(rid=2, metric="light", operator="<", value=300,
+                                actions=[{"device": "light", "action": "on", "params": {}}]), "light"),
+            ("temperature", 30, rule(rid=3, metric="temperature", operator=">", value=26,
+                                     actions=[{"device": "ac", "action": "set",
+                                               "params": {"temperature": 24}}]), "ac"),
+        ]
+        for metric, value, r, device in cases:
+            with self.subTest(metric=metric):
+                sim = SensorSim(scenario="normal", seed=3)
+                devices = DeviceControl()
+                engine = self.make_engine([r])
+                # 先触发一次并保持在迟滞带内，手动设定应允许下一帧重新评估
+                engine.evaluate({metric: value}, now=T0)
+                sim.apply_override(metric, value)
+                engine.reset_for_metric(metric)
+                reading = sim.next_reading(
+                    now=datetime(2026, 12, 10, 18, 30), devices=devices.snapshot())
+                self.assertEqual(reading[metric], value)
+                events = engine.evaluate(reading, now=T0 + 5)
+                self.assertEqual(self.ids(events), [r["id"]])
+                for event in events:
+                    for action in event["actions"]:
+                        devices.execute(action["device"], action["action"],
+                                        action.get("params"))
+                self.assertEqual(devices.get(device)["state"], "on")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

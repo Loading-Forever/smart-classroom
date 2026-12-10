@@ -104,3 +104,11 @@ label.check input { width: auto; margin: 0; }
 .board-devices .dev-state { margin-right: 16px; white-space: nowrap; }
 .board-devices .dev-state b.on { color: #166534; }
 .board-devices .dev-state b.off { color: #94a3b8; }
+
+/* 演示传感器调节：教师/管理员卡片内展开，不遮挡大屏数值 */
+.sensor-adjust { margin-top: 10px; }
+.sensor-adjust-toggle { margin-right: 0; }
+.sensor-adjust-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.sensor-adjust-panel input { width: 92px; padding: 5px 8px; }
+.sensor-adjust-panel .btn { margin-right: 0; }
+.sensor-adjust-unit, .sensor-adjust-msg { font-size: 12px; color: #64748b; }
