@@ -1,0 +1,30 @@
+# 后端 FastAPI 镜像：platform/app/main.py，端口 8000。
+# 构建上下文为仓库根目录（requirements.txt 在根目录）。
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    TZ=Asia/Shanghai
+
+WORKDIR /app
+
+# 先只拷依赖清单，利用层缓存：改业务代码不用重装依赖。
+# requirements.txt 已含部署连 MySQL 8 用的 PyMySQL 与
+# caching_sha2_password 认证所需的 cryptography。
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+# 只拷后端代码，不把 gateway/frontend/本地数据库带进镜像。
+COPY platform/app ./platform/app
+
+RUN useradd --uid 10001 --create-home appuser \
+    && chown -R appuser:appuser /app
+USER appuser
+
+# 与本地启动方式一致：cd platform && uvicorn app.main:app
+WORKDIR /app/platform
+EXPOSE 8000
+
+# 必须单 worker：startup 里启动 MQTT 订阅线程，多 worker 会重复订阅入库。
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

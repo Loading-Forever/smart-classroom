@@ -1,27 +1,204 @@
-# 有 Docker 的机器用：一键起 EMQX + MySQL 8（实验四部署用；本机原型用 amqtt + SQLite）
-version: "3.8"
+# 实验四部署：Azure B2als_v2（2 核 4G）单机 Docker Compose。
+# 安全边界：只有 frontend 的 80 端口对外公开；MySQL / EMQX / backend /
+# gateway 一律不映射宿主机端口，只在容器网络内互通（backend_net 还设为
+# internal，容器无外网出口）。口令全部来自同目录 .env，缺失或为空时
+# Compose 直接报错拒绝启动（${VAR:?}），仓库内不保存任何口令。
+# 用法见 docs/DEPLOYMENT.md。
+
+name: smart-classroom
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-common: &common
+  restart: unless-stopped
+  logging: *default-logging
+  environment:
+    TZ: Asia/Shanghai
+
 services:
-  emqx:
-    image: emqx/emqx:5.8
-    container_name: smart-classroom-emqx
-    ports:
-      - "1883:1883"
-      - "18083:18083"
-    environment:
-      - EMQX_DASHBOARD__DEFAULT_USERNAME=admin
-      - EMQX_DASHBOARD__DEFAULT_PASSWORD=public
   mysql:
+    <<: *common
     image: mysql:8.0
-    container_name: smart-classroom-mysql
-    ports:
-      - "3306:3306"
+    # 不写 ports：仅 backend_net 内可达（mysql:3306）
+    expose:
+      - "3306"
     environment:
-      - MYSQL_ROOT_PASSWORD=smart1234
-      - MYSQL_DATABASE=smart_classroom
-      - MYSQL_USER=smart
-      - MYSQL_PASSWORD=smart1234
+      TZ: Asia/Shanghai
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: smart_classroom
+      MYSQL_USER: smart
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    # 4G 内存友好：关 performance_schema 与 X 协议插件，缓冲池压到 256M，
+    # 连接数按单教室演示规模封顶（后端单 worker，实际连接远小于此）。
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+      - --innodb-buffer-pool-size=256M
+      - --max-connections=50
+      - --performance-schema=OFF
+      - --mysqlx=OFF
     volumes:
       - mysql-data:/var/lib/mysql
-    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4
+    networks:
+      - backend_net
+    mem_limit: 1g
+    healthcheck:
+      # mysql 官方镜像自带脚本：能连上且 InnoDB 初始化完成才算健康，
+      # 避免把口令写进健康检查命令行。
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  emqx:
+    <<: *common
+    image: emqx/emqx:5.8
+    # 不写 ports：1883 与 Dashboard 18083 均不对外，仅容器网络内可达。
+    expose:
+      - "1883"
+    environment:
+      TZ: Asia/Shanghai
+      EMQX_DASHBOARD__DEFAULT_USERNAME: admin
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${EMQX_DASHBOARD_PASSWORD:?set EMQX_DASHBOARD_PASSWORD in .env}
+      # 单教室只有 backend + gateway 两个客户端，连接数封顶防异常占用。
+      # 注意：当前客户端不带 MQTT 凭据，broker 靠内网隔离兜底；
+      # 若将来要对外映射 1883，必须先启用 EMQX 认证（见 DEPLOYMENT.md）。
+      EMQX_LISTENERS__TCP__DEFAULT__MAX_CONNECTIONS: "1000"
+    volumes:
+      - emqx-data:/opt/emqx/data
+      - emqx-log:/opt/emqx/log
+    networks:
+      - backend_net
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  backend:
+    <<: *common
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    image: smart-classroom-backend:local
+    # 不写 ports：仅 frontend 经 frontend_net 反代（backend:8000）
+    expose:
+      - "8000"
+    environment:
+      TZ: Asia/Shanghai
+      # 口令只允许字母数字（生成方式见 .env.example），否则 URL 需转义。
+      DATABASE_URL: mysql+pymysql://smart:${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}@mysql:3306/smart_classroom?charset=utf8mb4
+      MQTT_HOST: emqx
+      MQTT_PORT: "1883"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      emqx:
+        condition: service_healthy
+    networks:
+      - frontend_net
+      - backend_net
+    mem_limit: 512m
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # /api/health 信封里 data.db 必须为 ok（broker 状态只作参考，
+      # broker 抖动时后端靠 paho 自动重连，不应被判不健康而重启）。
+      test: ["CMD", "python", "-c", "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)); raise SystemExit(0 if d.get('data', {}).get('db') == 'ok' else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  gateway:
+    <<: *common
+    build:
+      context: .
+      dockerfile: Dockerfile.gateway
+    image: smart-classroom-gateway:local
+    environment:
+      TZ: Asia/Shanghai
+      MQTT_HOST: emqx
+      MQTT_PORT: "1883"
+    # 只依赖 broker 健康：网关设计为断网自治，不因 backend 未就绪而停采；
+    # backend 晚起时最多丢几条 5 秒周期的传感器消息。
+    depends_on:
+      emqx:
+        condition: service_healthy
+    volumes:
+      # 本地缓冲库 buffer.db 持久化，容器重建不丢断网补传数据。
+      - gateway-data:/app/gateway/data
+    networks:
+      - backend_net
+    mem_limit: 256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      # 网关无 HTTP 接口，只能做进程存活检查（PID 1 即网关主进程）；
+      # 业务健康看日志与 backend 的 /api/health 中 broker_connected。
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  frontend:
+    <<: *common
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    image: smart-classroom-frontend:local
+    # 全栈唯一对外端口。容器内 nginx 以非 root 运行、监听 8080。
+    ports:
+      - "80:8080"
+    # nginx 用 Docker 内置 DNS 动态解析 backend（见 deploy/nginx.conf），
+    # backend 重建换 IP 不用重启 frontend；backend 未就绪时 /api 短暂 502，
+    # 静态页面仍可打开，故这里只要求 backend 容器已启动。
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - frontend_net
+    mem_limit: 128m
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  # frontend <-> backend
+  frontend_net:
+  # backend / gateway / emqx / mysql；internal 表示无外网出口，
+  # 即使某个容器被攻破也不能直接向外发请求（入站本来就不映射端口）。
+  backend_net:
+    internal: true
+
 volumes:
   mysql-data:
+  emqx-data:
+  emqx-log:
+  gateway-data:

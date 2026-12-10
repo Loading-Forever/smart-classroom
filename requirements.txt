@@ -7,3 +7,5 @@ pydantic==2.14.4
 websockets==15.0.1
 anyio==4.16.0
 starlette==1.10.0
+PyMySQL==1.1.1
+cryptography==44.0.0

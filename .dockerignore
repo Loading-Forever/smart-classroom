@@ -1,0 +1,18 @@
+# 构建上下文瘦身 + 防泄密：真实口令、本地数据库、日志一律不进镜像上下文。
+.git
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/*.pyc
+.venv
+venv
+frontend/node_modules
+frontend/dist
+**/*.db
+**/*.db-journal
+logs-*.txt
+*.log
+.integration-tmp
+.pid-*
+docs/images

@@ -1,0 +1,27 @@
+# 网关镜像：入口 gateway/main.py（python -m gateway.main）。
+# MQTT 地址由协调者改为读 MQTT_HOST/MQTT_PORT（本地默认 127.0.0.1:18883），
+# Compose 里注入 emqx:1883。构建上下文为仓库根目录。
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    TZ=Asia/Shanghai
+
+WORKDIR /app
+
+# 网关只依赖 paho-mqtt（其余全是标准库），不装整份 requirements.txt，
+# 镜像更小、构建更快；版本与 requirements.txt 保持一致，升级时两处同步。
+RUN pip install --no-cache-dir "paho-mqtt==2.2.0"
+
+COPY gateway ./gateway
+
+# 网关运行时要写 gateway/rules.json（收到 rule/config 时覆盖）与
+# gateway/data/buffer.db（断网缓冲，Compose 用命名卷挂载），
+# 故整个 gateway 目录归非 root 用户所有；本镜像因此不设 read_only。
+RUN useradd --uid 10001 --create-home appuser \
+    && mkdir -p /app/gateway/data \
+    && chown -R appuser:appuser /app
+USER appuser
+
+CMD ["python", "-m", "gateway.main"]
