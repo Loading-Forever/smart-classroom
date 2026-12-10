@@ -1,0 +1,16 @@
+![学生端实时看板](docs/images/student-board.png)
+
+## 系统部署
+
+Docker Compose 全栈部署（EMQX + MySQL 8 + 后端 + 网关 + 前端 nginx，只公开 80 端口）见 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)；测试报告见 [docs/TEST_REPORT.md](docs/TEST_REPORT.md)。
+![部署图](docs/images/deployment.png)
+
+## 目录结构
+@@ -50,6 +52,7 @@ SCENARIO=light-low bash scripts/start_all.sh   # 光照拉低，触发 R2 开灯
+
+## 测试
+```bash
+bash scripts/run_tests.sh                    # 实验四统一测试：组件60 + API42 + 性能，结果写 tests/results/latest.json
+.venv/bin/python gateway/test_rule_engine.py  # 规则引擎回归测试（迟滞、容错、时间戳计时、上升沿、热重载）
+.venv/bin/python platform/smoke_test.py       # 后端冒烟测试（需 broker 与后端已启动）
+bash scripts/integration_check.sh           # 整点联调：课前 20 分钟触发 + 考勤 30 秒一条（约 12 分钟，自动恢复课表）
