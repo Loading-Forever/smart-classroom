@@ -11,7 +11,9 @@
 """
 import json
 import logging
+import math
 import os
+import re
 import threading
 from datetime import datetime
 
@@ -46,15 +48,42 @@ def _now_iso():
     return now_beijing_iso()
 
 
-def _minute_bucket(ts: str) -> str:
-    """ts -> YYYY-MM-DDTHH:MM；非法则用当前分钟。"""
+_TS_RE = re.compile(
+    r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?"
+    r"(Z|[+-]\d{2}:?\d{2})?$")
+
+
+def _is_number(v) -> bool:
+    """JSON 数值（bool 是 int 子类，必须排除；NaN/Infinity 不是合法读数）。"""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) \
+        and math.isfinite(v)
+
+
+def _is_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _valid_ts(v) -> bool:
+    return isinstance(v, str) and bool(_TS_RE.match(v)) and _parseable(v)
+
+
+def _parseable(v: str) -> bool:
     try:
-        if ts and len(ts) >= 16:
-            datetime.fromisoformat(ts[:16])
-            return ts[:16]
+        datetime.fromisoformat(v.replace("Z", "+00:00"))
+        return True
     except ValueError:
-        pass
-    return now_beijing().strftime("%Y-%m-%dT%H:%M")
+        return False
+
+
+def _reject(topic: str, payload: dict, reason: str):
+    """非法消息整条丢弃并记日志：不入库、不污染聚合、不杀订阅线程。"""
+    logger.warning("MQTT 消息校验失败丢弃 %s（%s）: %r", topic, reason, payload)
+    return None
+
+
+def _minute_bucket(ts: str) -> str:
+    """已校验的 ts -> YYYY-MM-DDTHH:MM。"""
+    return ts[:10] + "T" + ts[11:16]
 
 
 # ---------------------------------------------------------------- 入库处理
@@ -83,9 +112,23 @@ def _sync_sensor_devices(db, payload: dict):
             dev.updated_at = now_beijing()
 
 
-def _handle_sensor(payload: dict):
-    room = payload.get("room", "101")
-    ts = payload.get("ts") or _now_iso()
+def _handle_sensor(payload: dict, topic_room: str = None):
+    room = payload.get("room")
+    if not isinstance(room, str) or not room \
+            or (topic_room and room != topic_room):
+        return _reject(TOPIC_SENSOR, payload, "room 与主题不一致")
+    ts = payload.get("ts")
+    if not _valid_ts(ts):
+        return _reject(TOPIC_SENSOR, payload, "ts 非法")
+    for key in ("temperature", "humidity", "light", "co2"):
+        if not _is_number(payload.get(key)):
+            return _reject(TOPIC_SENSOR, payload, f"{key} 非数值")
+    if not _is_int(payload.get("occupancy")) or payload["occupancy"] < 0:
+        return _reject(TOPIC_SENSOR, payload, "occupancy 非非负整数")
+    if not isinstance(payload.get("smoke"), bool):
+        return _reject(TOPIC_SENSOR, payload, "smoke 非布尔")
+    if "replayed" in payload and not isinstance(payload["replayed"], bool):
+        return _reject(TOPIC_SENSOR, payload, "replayed 非布尔")
     minute = _minute_bucket(ts)
     replayed = bool(payload.get("replayed"))
     db = new_session()
@@ -100,10 +143,7 @@ def _handle_sensor(payload: dict):
         n = row.sample_count or 0
         for key, col_prefix in (("temperature", "temp"), ("humidity", "hum"),
                                 ("light", "light"), ("co2", "co2")):
-            v = payload.get(key)
-            if v is None:
-                continue
-            v = float(v)
+            v = float(payload[key])
             avg = getattr(row, f"{col_prefix}_avg")
             mn = getattr(row, f"{col_prefix}_min")
             mx = getattr(row, f"{col_prefix}_max")
@@ -140,16 +180,25 @@ def _record_occupancy(db, room: str, occupancy: int, ts: str, source: str):
     db.commit()
 
 
-def _handle_alarm(payload: dict):
+def _handle_alarm(payload: dict, topic_room: str = None):
+    if payload.get("level") not in ("info", "warning", "critical") \
+            or not isinstance(payload.get("type"), str) \
+            or not payload["type"] \
+            or not isinstance(payload.get("message"), str) \
+            or not (payload.get("value") is None
+                    or _is_number(payload.get("value"))) \
+            or not _valid_ts(payload.get("ts")) \
+            or payload.get("room", topic_room or "101") != (topic_room or "101"):
+        return _reject(TOPIC_ALARM, payload, "字段非法")
     db = new_session()
     try:
         db.add(AlarmRecord(
-            room=payload.get("room", "101"),
-            level=payload.get("level", "warning"),
-            type=payload.get("type", "unknown"),
-            message=payload.get("message", ""),
+            room=topic_room or "101",
+            level=payload["level"],
+            type=payload["type"],
+            message=payload["message"],
             value=payload.get("value"),
-            ts=payload.get("ts") or _now_iso(),
+            ts=payload["ts"],
             ack=False,
         ))
         db.commit()
@@ -160,7 +209,16 @@ def _handle_alarm(payload: dict):
         db.close()
 
 
-def _handle_control_result(payload: dict):
+def _handle_control_result(payload: dict, topic_room: str = None):
+    if not isinstance(payload.get("device"), str) or not payload["device"] \
+            or payload.get("action") not in ("on", "off", "set") \
+            or not isinstance(payload.get("success"), bool) \
+            or not isinstance(payload.get("source", "rule"), str) \
+            or not (payload.get("rule_id") is None
+                    or _is_int(payload.get("rule_id"))) \
+            or not isinstance(payload.get("params") or {}, dict) \
+            or not _valid_ts(payload.get("ts")):
+        return _reject(TOPIC_RESULT, payload, "字段非法")
     db = new_session()
     try:
         # 按 device 匹配最近一条 pending 日志（手动控制/情景下发建的日志）
@@ -168,8 +226,8 @@ def _handle_control_result(payload: dict):
                .filter(ControlLog.device == payload.get("device"),
                        ControlLog.status == "pending")
                .order_by(ControlLog.id.desc()).first())
-        success = payload.get("success", True)
-        result_ts = payload.get("ts") or _now_iso()
+        success = payload["success"]
+        result_ts = payload["ts"]
         if log is None:
             # 规则触发的执行没有预先建的 pending 日志：直接记一条已完成的日志，
             # 否则规则执行在平台侧既无日志、设备状态也不更新。
@@ -202,13 +260,21 @@ def _handle_control_result(payload: dict):
         db.close()
 
 
-def _handle_attendance(payload: dict):
-    ts = payload.get("ts") or _now_iso()
+def _handle_attendance(payload: dict, topic_room: str = None):
+    if not isinstance(payload.get("student_label"), str) \
+            or not payload["student_label"] \
+            or payload.get("result") not in ("matched", "failed", "manual") \
+            or not (payload.get("confidence") is None
+                    or (_is_number(payload.get("confidence"))
+                        and 0 <= payload["confidence"] <= 1)) \
+            or not _valid_ts(payload.get("ts")):
+        return _reject(TOPIC_ATTENDANCE, payload, "字段非法")
+    ts = payload["ts"]
     db = new_session()
     try:
         db.add(AttendanceRecord(
-            student_label=payload.get("student_label", ""),
-            result=payload.get("result", "matched"),
+            student_label=payload["student_label"],
+            result=payload["result"],
             confidence=payload.get("confidence"),
             source="mqtt",
             date=ts[:10],
@@ -222,17 +288,22 @@ def _handle_attendance(payload: dict):
         db.close()
 
 
-def _handle_focus(payload: dict):
+def _handle_focus(payload: dict, topic_room: str = None):
     """专注度模拟分入库（UC09，网关每分钟发布一次）。"""
-    if payload.get("focus_score") is None:
-        return
+    if not _is_number(payload.get("focus_score")) \
+            or not 0 <= payload["focus_score"] <= 1 \
+            or payload.get("room", topic_room or "101") != (topic_room or "101") \
+            or not isinstance(payload.get("student_label", ""), str) \
+            or not isinstance(payload.get("note", ""), str) \
+            or not _valid_ts(payload.get("ts")):
+        return _reject(TOPIC_FOCUS, payload, "字段非法")
     db = new_session()
     try:
         db.add(FocusRecord(
-            room=payload.get("room", "101"),
+            room=topic_room or "101",
             student_label=payload.get("student_label", ""),
             focus_score=float(payload["focus_score"]),
-            ts=payload.get("ts") or _now_iso(),
+            ts=payload["ts"],
             note=payload.get("note", ""),
         ))
         db.commit()
@@ -243,11 +314,13 @@ def _handle_focus(payload: dict):
         db.close()
 
 
-def _handle_occupancy(payload: dict):
-    room = payload.get("room", "101")
-    ts = payload.get("ts") or _now_iso()
-    if payload.get("occupancy") is None:
-        return
+def _handle_occupancy(payload: dict, topic_room: str = None):
+    if not _is_int(payload.get("occupancy")) or payload["occupancy"] < 0 \
+            or payload.get("room", topic_room or "101") != (topic_room or "101") \
+            or not _valid_ts(payload.get("ts")):
+        return _reject(TOPIC_OCCUPANCY, payload, "字段非法")
+    room = topic_room or "101"
+    ts = payload["ts"]
     db = new_session()
     try:
         _record_occupancy(db, room, int(payload["occupancy"]), ts, "occupancy")
@@ -339,6 +412,10 @@ def _on_message(client, userdata, msg):
     except Exception:
         logger.warning("MQTT 消息非 JSON，丢弃 %s: %r", msg.topic, msg.payload[:200])
         return
+    if not isinstance(payload, dict):
+        logger.warning("MQTT 消息非 JSON 对象，丢弃 %s: %r",
+                       msg.topic, msg.payload[:200])
+        return
     handler = _HANDLERS.get(msg.topic)
     if handler is None:
         for sub, h in _HANDLERS.items():
@@ -346,7 +423,13 @@ def _on_message(client, userdata, msg):
                 handler = h
                 break
     if handler:
-        handler(payload)
+        parts = msg.topic.split("/")
+        topic_room = parts[1] if len(parts) > 1 else None
+        try:
+            handler(payload, topic_room)
+        except Exception:
+            # 单条坏消息绝不能杀掉 paho 网络线程（否则后续全部停收）
+            logger.exception("MQTT 消息处理异常 %s: %r", msg.topic, payload)
 
 
 def start_mqtt():

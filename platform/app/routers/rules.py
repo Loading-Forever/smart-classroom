@@ -2,8 +2,12 @@
 发布全量规则 JSON（见 mqtt_sub.publish_all_rules）。"""
 import json
 
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from .. import mqtt_sub
 from ..auth import get_current_user, require_role
@@ -37,7 +41,7 @@ def create_rule(body: RuleCreate, db: Session = Depends(get_db),
 
 
 @router.patch("/{rule_id}")
-def update_rule(rule_id: int, body: RuleUpdate, db: Session = Depends(get_db),
+def update_rule(rule_id: Annotated[int, Path(le=9223372036854775807)], body: RuleUpdate, db: Session = Depends(get_db),
                 user: dict = Depends(require_role("admin"))):
     r = db.query(ControlRule).filter(ControlRule.id == rule_id).first()
     if r is None:
@@ -49,19 +53,26 @@ def update_rule(rule_id: int, body: RuleUpdate, db: Session = Depends(get_db),
         r.actions = json.dumps(data.pop("actions"), ensure_ascii=False)
     for k, v in data.items():
         setattr(r, k, v)
-    db.commit()
-    db.refresh(r)
+    try:
+        db.commit()
+        db.refresh(r)
+    except (StaleDataError, ObjectDeletedError, InvalidRequestError):
+        # 并发删除后本行已不存在：404 而非 500。
+        db.rollback()
+        raise HTTPException(status_code=404, detail="规则不存在")
     mqtt_sub.publish_all_rules()
     return ok(r.to_dict())
 
 
 @router.delete("/{rule_id}")
-def delete_rule(rule_id: int, db: Session = Depends(get_db),
+def delete_rule(rule_id: Annotated[int, Path(le=9223372036854775807)], db: Session = Depends(get_db),
                 user: dict = Depends(require_role("admin"))):
-    r = db.query(ControlRule).filter(ControlRule.id == rule_id).first()
-    if r is None:
+    # 原子删除按 rowcount 判定：并发重复删除只有一个 200，其余 404。
+    deleted = (db.query(ControlRule).filter(ControlRule.id == rule_id)
+               .delete(synchronize_session=False))
+    if not deleted:
+        db.rollback()
         raise HTTPException(status_code=404, detail="规则不存在")
-    db.delete(r)
     db.commit()
     mqtt_sub.publish_all_rules()
     return ok({"deleted": rule_id})

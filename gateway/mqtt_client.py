@@ -100,6 +100,10 @@ class GatewayMQTT:
         except Exception as exc:
             log.warning("收到无法解析的消息 %s: %s", msg.topic, exc)
             return
+        if not isinstance(payload, dict):
+            log.warning("收到非 JSON 对象消息，丢弃 %s: %r",
+                        msg.topic, msg.payload[:200])
+            return
         log.info("收到 %s: %s", msg.topic, payload)
         self.inbound.put((msg.topic, payload))
 

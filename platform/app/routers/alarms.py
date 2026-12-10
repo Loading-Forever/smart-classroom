@@ -1,7 +1,9 @@
 """告警：GET /api/alarms?level=&unacked=、PATCH /api/alarms/{id}/ack"""
-from ..beijing_time import now_beijing_iso
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+
+from ..beijing_time import now_beijing_iso
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, require_role
@@ -31,7 +33,7 @@ def list_alarms(level: str = Query(None), unacked: str = Query(None),
 
 
 @router.patch("/{alarm_id}/ack")
-def ack_alarm(alarm_id: int, db: Session = Depends(get_db),
+def ack_alarm(alarm_id: Annotated[int, Path(le=9223372036854775807)], db: Session = Depends(get_db),
               user: dict = Depends(require_role("teacher", "admin"))):
     a = db.query(AlarmRecord).filter(AlarmRecord.id == alarm_id).first()
     if a is None:

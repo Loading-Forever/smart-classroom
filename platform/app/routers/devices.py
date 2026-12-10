@@ -1,6 +1,10 @@
 """设备 CRUD：GET/POST /api/devices，PATCH/DELETE /api/devices/{id}"""
-from fastapi import APIRouter, Depends, HTTPException
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path
+from sqlalchemy.exc import IntegrityError, InvalidRequestError
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.exc import ObjectDeletedError, StaleDataError
 
 from ..auth import get_current_user, require_role
 from ..database import get_db
@@ -29,30 +33,42 @@ def create_device(body: DeviceCreate, db: Session = Depends(get_db),
         raise HTTPException(status_code=400, detail="device code 已存在")
     d = Device(**body.model_dump())
     db.add(d)
-    db.commit()
-    db.refresh(d)
+    try:
+        db.commit()
+        db.refresh(d)
+    except IntegrityError:
+        # 并发同 code 创建：先查后插的竞态输家走唯一约束，仍应 400 而非 500。
+        db.rollback()
+        raise HTTPException(status_code=400, detail="device code 已存在")
     return ok(_out(d))
 
 
 @router.patch("/{device_id}")
-def update_device(device_id: int, body: DeviceUpdate, db: Session = Depends(get_db),
+def update_device(device_id: Annotated[int, Path(le=9223372036854775807)], body: DeviceUpdate, db: Session = Depends(get_db),
                   user: dict = Depends(require_role("admin"))):
     d = db.query(Device).filter(Device.id == device_id).first()
     if d is None:
         raise HTTPException(status_code=404, detail="设备不存在")
     for k, v in body.model_dump(exclude_unset=True).items():
         setattr(d, k, v)
-    db.commit()
-    db.refresh(d)
+    try:
+        db.commit()
+        db.refresh(d)
+    except (StaleDataError, ObjectDeletedError, InvalidRequestError):
+        # 并发删除后本行已不存在：404 而非 500。
+        db.rollback()
+        raise HTTPException(status_code=404, detail="设备不存在")
     return ok(_out(d))
 
 
 @router.delete("/{device_id}")
-def delete_device(device_id: int, db: Session = Depends(get_db),
+def delete_device(device_id: Annotated[int, Path(le=9223372036854775807)], db: Session = Depends(get_db),
                   user: dict = Depends(require_role("admin"))):
-    d = db.query(Device).filter(Device.id == device_id).first()
-    if d is None:
+    # 原子删除按 rowcount 判定：并发重复删除只有一个 200，其余 404。
+    deleted = (db.query(Device).filter(Device.id == device_id)
+               .delete(synchronize_session=False))
+    if not deleted:
+        db.rollback()
         raise HTTPException(status_code=404, detail="设备不存在")
-    db.delete(d)
     db.commit()
     return ok({"deleted": device_id})

@@ -1,9 +1,32 @@
 """Pydantic 请求/响应模型。所有接口统一信封 {"code":0,"msg":"ok","data":...}。"""
+import math
 from typing import Annotated, Any, List, Literal, Optional
 
-from pydantic import BaseModel, Field, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 NonEmptyStr = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+# 与 models.py 列长对齐：SQLite 不强制 VARCHAR(n)，超长须在 schema 层拒绝，
+# 否则换 MySQL 等严格库时会在落库阶段 500。登录字段不设上限（超长走 401 信封）。
+Str16 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16)]
+Str64 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+Str128 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+# Integer 列按 32 位上限收口，避免超大整数落库溢出 500。
+BoundedInt = Annotated[int, Field(ge=0, le=2147483647)]
+
+
+def _reject_non_finite(value, depth=0):
+    """递归拒绝 NaN/Infinity：JSON 标准不允许，落库后会毒化后续列表接口的序列化。"""
+    if depth > 100:
+        raise ValueError("嵌套层级过深")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("数值必须是有限数")
+    if isinstance(value, dict):
+        for v in value.values():
+            _reject_non_finite(v, depth + 1)
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            _reject_non_finite(v, depth + 1)
+    return value
 
 
 class _RejectNullUpdate(BaseModel):
@@ -48,22 +71,22 @@ class LoginResponse(BaseModel):
 
 # ---- devices ----
 class DeviceCreate(BaseModel):
-    code: NonEmptyStr
-    name: NonEmptyStr
+    code: Str64
+    name: Str64
     category: Literal["sensor", "actuator"] = "actuator"
-    kind: NonEmptyStr
-    room: NonEmptyStr = "101"
+    kind: Str64
+    room: Str16 = "101"
     status: Literal["online", "offline"] = "online"
-    state: NonEmptyStr = "off"
+    state: Str64 = "off"
 
 
 class DeviceUpdate(_RejectNullUpdate):
-    name: Optional[NonEmptyStr] = None
+    name: Optional[Str64] = None
     category: Optional[Literal["sensor", "actuator"]] = None
-    kind: Optional[NonEmptyStr] = None
-    room: Optional[NonEmptyStr] = None
+    kind: Optional[Str64] = None
+    room: Optional[Str16] = None
     status: Optional[Literal["online", "offline"]] = None
-    state: Optional[NonEmptyStr] = None
+    state: Optional[Str64] = None
 
 
 class DeviceOut(BaseModel):
@@ -79,51 +102,66 @@ class DeviceOut(BaseModel):
 
 # ---- rules ----
 class RuleCondition(BaseModel):
-    metric: NonEmptyStr
+    metric: Str64
     operator: Literal[">", ">=", "<", "<=", "==", "!="]
     value: Any
-    duration_s: Optional[int] = Field(default=None, ge=0)
-    hysteresis: Optional[float] = Field(default=None, ge=0)  # 迟滞量（与阈值同单位），见 CONTRACT 迟滞口径
+    duration_s: Optional[BoundedInt] = None
+    hysteresis: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)  # 迟滞量（与阈值同单位），见 CONTRACT 迟滞口径
+
+    @field_validator("value")
+    @classmethod
+    def _finite_value(cls, v):
+        return _reject_non_finite(v)
 
 
 class RuleAction(BaseModel):
-    device: NonEmptyStr
+    device: Str64
     action: Literal["on", "off", "set"]
     params: dict = Field(default_factory=dict)
 
+    @field_validator("params")
+    @classmethod
+    def _finite_params(cls, v):
+        return _reject_non_finite(v)
+
 
 class RuleCreate(BaseModel):
-    name: NonEmptyStr
+    name: Str128
     enabled: bool = True
     level: Literal["info", "warning", "critical"] = "warning"
     conditions: List[RuleCondition] = Field(min_length=1)
     actions: List[RuleAction] = Field(min_length=1)
-    duration_s: Optional[int] = Field(default=None, ge=0)
-    grace_ticks: int = Field(default=0, ge=0)  # 计时中连续不满足的容错读数条数
+    duration_s: Optional[BoundedInt] = None
+    grace_ticks: BoundedInt = 0  # 计时中连续不满足的容错读数条数
 
 
 class RuleUpdate(_RejectNullUpdate):
-    name: Optional[NonEmptyStr] = None
+    name: Optional[Str128] = None
     enabled: Optional[bool] = None
     level: Optional[Literal["info", "warning", "critical"]] = None
     conditions: Optional[List[RuleCondition]] = Field(default=None, min_length=1)
     actions: Optional[List[RuleAction]] = Field(default=None, min_length=1)
-    duration_s: Optional[int] = Field(default=None, ge=0)
-    grace_ticks: Optional[int] = Field(default=None, ge=0)
+    duration_s: Optional[BoundedInt] = None
+    grace_ticks: Optional[BoundedInt] = None
 
 
 # ---- control ----
 class ControlRequest(BaseModel):
-    device: NonEmptyStr
+    device: Str64
     action: Literal["on", "off", "set"]
     params: dict = Field(default_factory=dict)
+
+    @field_validator("params")
+    @classmethod
+    def _finite_params(cls, v):
+        return _reject_non_finite(v)
 
 
 # ---- attendance ----
 class AttendanceManualRequest(BaseModel):
-    student_label: NonEmptyStr
+    student_label: Str128
     result: Literal["matched", "failed", "manual"] = "manual"
-    confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0, allow_inf_nan=False)
 
 
 # ---- scenes ----

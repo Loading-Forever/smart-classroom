@@ -1,9 +1,10 @@
 """情景：GET /api/scenes、POST /api/scenes/{id}/apply（把情景的设备动作逐条经 MQTT 下发）。"""
 import json
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path
 
 from ..beijing_time import now_beijing_iso
-
-from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from .. import mqtt_sub
@@ -22,7 +23,7 @@ def list_scenes(db: Session = Depends(get_db)):
 
 
 @router.post("/{scene_id}/apply")
-def apply_scene(scene_id: int, db: Session = Depends(get_db),
+def apply_scene(scene_id: Annotated[int, Path(le=9223372036854775807)], db: Session = Depends(get_db),
                 user: dict = Depends(require_role("teacher", "admin"))):
     s = db.query(SceneMode).filter(SceneMode.id == scene_id).first()
     if s is None:

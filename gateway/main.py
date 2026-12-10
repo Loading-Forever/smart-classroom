@@ -128,72 +128,128 @@ class Gateway:
                                 row_id, self.store.pending_alarm_count(), alarm)
 
     # ---- 入站命令（control/cmd、rule/config）----
+    @staticmethod
+    def _valid_rules(rules):
+        """下发规则结构校验：任一条畸形则整包拒绝，绝不覆盖 rules.json
+        （坏文件会让网关重启后也加载失败）。"""
+        if not isinstance(rules, list):
+            return False
+        for rule in rules:
+            if not isinstance(rule, dict) \
+                    or not isinstance(rule.get("id"), int) \
+                    or isinstance(rule.get("id"), bool) \
+                    or not isinstance(rule.get("conditions"), list) \
+                    or not isinstance(rule.get("actions"), list):
+                return False
+            for cond in rule["conditions"]:
+                if not isinstance(cond, dict) \
+                        or not isinstance(cond.get("metric"), str) \
+                        or cond.get("operator") not in \
+                        (">", "<", ">=", "<=", "==", "!=") \
+                        or "value" not in cond:
+                    return False
+            for act in rule["actions"]:
+                if not isinstance(act, dict) \
+                        or not isinstance(act.get("device"), str) \
+                        or act.get("action") not in ("on", "off", "set") \
+                        or not isinstance(act.get("params") or {}, dict):
+                    return False
+        return True
+
     def _drain_inbound(self):
         while True:
             try:
                 topic, payload = self.mqtt.inbound.get_nowait()
             except Exception:
                 return
-            if topic == TOPIC_CONTROL_CMD:
-                device, action = payload.get("device"), payload.get("action")
-                params = payload.get("params", {})
-                log.info("收到手动控制命令：%s %s %s", device, action, params)
-                self._execute_actions(
-                    [{"device": device, "action": action, "params": params}],
-                    source="manual", rule_id=payload.get("rule_id"))
-            elif topic == TOPIC_RULE_CONFIG:
-                rules = payload.get("rules")
-                if isinstance(rules, list):
-                    path = os.path.join(BASE_DIR, "rules.json")
-                    with open(path, "w", encoding="utf-8") as f:
-                        json.dump({"rules": rules}, f, ensure_ascii=False, indent=2)
-                    self.rules.reload()
-                    log.info("规则已更新：收到 rule/config，共 %d 条，已覆盖 rules.json", len(rules))
-                else:
-                    log.warning("rule/config 缺少 rules 列表，已忽略")
+            try:
+                if not isinstance(payload, dict):
+                    log.warning("入站消息非对象，已忽略 %s: %r", topic, payload)
+                elif topic == TOPIC_CONTROL_CMD:
+                    device, action = payload.get("device"), payload.get("action")
+                    params = payload.get("params", {})
+                    if not isinstance(device, str) or not device \
+                            or action not in ("on", "off", "set") \
+                            or not isinstance(params, dict):
+                        log.warning("control/cmd 字段非法，已忽略：%r", payload)
+                        continue
+                    log.info("收到手动控制命令：%s %s %s", device, action, params)
+                    self._execute_actions(
+                        [{"device": device, "action": action, "params": params}],
+                        source="manual", rule_id=payload.get("rule_id"))
+                elif topic == TOPIC_RULE_CONFIG:
+                    rules = payload.get("rules")
+                    if self._valid_rules(rules):
+                        path = os.path.join(BASE_DIR, "rules.json")
+                        tmp_path = path + ".tmp"
+                        with open(tmp_path, "w", encoding="utf-8") as f:
+                            json.dump({"rules": rules}, f,
+                                      ensure_ascii=False, indent=2)
+                        os.replace(tmp_path, path)  # 原子替换，防写一半崩溃
+                        self.rules.reload()
+                        log.info("规则已更新：收到 rule/config，共 %d 条，已覆盖 rules.json", len(rules))
+                    else:
+                        log.warning("rule/config 规则结构非法，已忽略（不覆盖 rules.json）")
+            except Exception:
+                # 单条坏入站消息不能杀掉网关主循环
+                log.exception("入站消息处理异常 %s: %r", topic, payload)
 
     def _replay_alarms(self):
-        """补发缓冲的告警（带 replayed=true 标记），发不出去就留待下次重连。"""
-        pending = self.store.pending_alarms(limit=500)
-        if not pending:
-            return
-        ok_ids, fail = [], False
-        for row_id, payload in pending:
-            payload = dict(payload)
-            payload["replayed"] = True
-            if self.mqtt.publish(TOPIC_ALARM, payload):
-                ok_ids.append(row_id)
-            else:
-                fail = True
+        """补发缓冲的告警（带 replayed=true 标记），发不出去就留待下次重连。
+        按批循环直到清空：只补一批会让 >500 条的尾巴滞留到下次重连。"""
+        total_ok = 0
+        while True:
+            pending = self.store.pending_alarms(limit=500)
+            if not pending:
                 break
-        if ok_ids:
-            self.store.mark_alarms_replayed(ok_ids)
+            ok_ids, fail = [], False
+            for row_id, payload in pending:
+                payload = dict(payload)
+                payload["replayed"] = True
+                if self.mqtt.publish(TOPIC_ALARM, payload):
+                    ok_ids.append(row_id)
+                else:
+                    fail = True
+                    break
+            if ok_ids:
+                self.store.mark_alarms_replayed(ok_ids)
+                total_ok += len(ok_ids)
+            if fail:
+                log.warning("告警补发中断（再次断线），剩余 %d 条待下次重连",
+                            self.store.pending_alarm_count())
+                break
+        if total_ok:
             log.info("断网补发告警完成：已补发 %d 条（replayed=true），剩余缓冲 %d 条",
-                     len(ok_ids), self.store.pending_alarm_count())
-        if fail:
-            log.warning("告警补发中断（再次断线），剩余 %d 条待下次重连",
-                        self.store.pending_alarm_count())
+                     total_ok, self.store.pending_alarm_count())
 
     # ---- 断网补传 ----
     def _replay_buffer(self):
-        pending = self.store.pending_readings(limit=500)
-        if not pending:
-            return
-        ok_ids, fail = [], False
-        for row_id, payload in pending:
-            payload = dict(payload)
-            payload["replayed"] = True
-            if self.mqtt.publish(TOPIC_SENSOR_DATA, payload):
-                ok_ids.append(row_id)
-            else:
-                fail = True
-                break  # 又断了，剩下留待下次重连
-        if ok_ids:
-            self.store.mark_replayed(ok_ids)
+        """按批循环补传直到清空（只补一批会让 >500 条尾巴滞留到下次重连）；
+        中途断线则已发部分落账、剩余留待下次，不重复不丢失。"""
+        total_ok = 0
+        while True:
+            pending = self.store.pending_readings(limit=500)
+            if not pending:
+                break
+            ok_ids, fail = [], False
+            for row_id, payload in pending:
+                payload = dict(payload)
+                payload["replayed"] = True
+                if self.mqtt.publish(TOPIC_SENSOR_DATA, payload):
+                    ok_ids.append(row_id)
+                else:
+                    fail = True
+                    break  # 又断了，剩下留待下次重连
+            if ok_ids:
+                self.store.mark_replayed(ok_ids)
+                total_ok += len(ok_ids)
+            if fail:
+                log.warning("补传中断（再次断线），剩余 %d 条待下次重连",
+                            self.store.pending_count())
+                break
+        if total_ok:
             log.info("断网补传完成：已补传 %d 条（replayed=true），剩余缓冲 %d 条",
-                     len(ok_ids), self.store.pending_count())
-        if fail:
-            log.warning("补传中断（再次断线），剩余 %d 条待下次重连", self.store.pending_count())
+                     total_ok, self.store.pending_count())
 
     # ---- 主循环 ----
     def run(self, duration_s=0):
