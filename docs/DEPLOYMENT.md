@@ -151,6 +151,20 @@ docker compose exec backend python /app/scripts/patch_rule_reset_actions.py --ap
 
 注意：本次改动只涉及规则动作与轮询间隔，**不改表结构**，回滚老版本无需迁移数据。
 
+#### 升级后请删掉过渡用的「CO2恢复正常关新风」
+
+在无法登录虚拟机的阶段，线上用一条独立规则（`co2 < 950 AND smoke == false` → 新风关，
+规则 id 通常为 7）临时补上了「回落关新风」。这一版给 R1 补的复位动作与它功能重叠，
+两者同时存在不会冲突（都下发"关"），但属于冗余，部署完成后应删除，避免答辩时被问"为何两条规则做同一件事"：
+
+```bash
+# 用 admin token，或直接在「规则配置」页面删除「CO2恢复正常关新风」
+curl -X DELETE -H "Authorization: Bearer <admin token>" http://127.0.0.1/api/rules/7
+```
+
+背景与验证数据见 `docs/HOTFIX-2026-12-10-co2-reset.md`；改动前后可用
+`python scripts/verify_rule_response.py` 复测响应耗时。
+
 回滚到上一个可用版本（数据卷不动，业务数据保留）：
 
 ```bash
