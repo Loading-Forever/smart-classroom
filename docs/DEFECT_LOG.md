@@ -20,3 +20,8 @@ D01 空条件误触发(S2)、D02 自检判定矛盾(S3)、D03 伪造 token 不�
 - D22 补传只补一批 500 条尾巴滞留（S2，已修复）；
 - D23 网关入站畸形消息可崩主循环/污染 rules.json（S1，已修复）。
 复测：扩充首轮 266 方法（265 通过、1 长稳跳过）、671 subTest 全绿；修复后复测轮与最终验收轮见 TEST_REPORT.md 轮次表。
+
+## Azure 实机部署新增缺陷（2026-12-10）
+- D24 mysql:8.0.46 镜像已移除 healthcheck.sh，Compose 健康检查失效致 backend 无法启动（S2，已修复为 SELECT 1 并实机复测 healthy）；
+- D25 网关先于 backend 启动时触发的告警/控制结果因无人订阅丢失（S2，已修复为 gateway 等 backend healthy 后启动）。
+缺陷累计 25 项。

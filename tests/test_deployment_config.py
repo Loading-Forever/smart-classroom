@@ -21,14 +21,15 @@ class TestCompose(unittest.TestCase):
     def test_no_literal_passwords_in_compose(self):
         text=read('docker-compose.yml')
         for line in text.splitlines():
-            if 'PASSWORD' in line and ':' in line: self.assertIn('${',line)
+            if 'PASSWORD' in line and ':' in line: self.assertTrue('${' in line or '$$' in line,line)
     def test_healthchecks_all_services(self):
         for n,svc in self.s.items(): self.assertIn('healthcheck',svc,n)
     def test_named_volumes(self):
         self.assertEqual(set(self.c['volumes']),{'mysql-data','emqx-data','emqx-log','gateway-data'})
     def test_backend_depends_healthy_mysql_emqx(self):
         d=self.s['backend']['depends_on']; self.assertEqual(d['mysql']['condition'],'service_healthy'); self.assertEqual(d['emqx']['condition'],'service_healthy')
-    def test_gateway_depends_emqx_only(self): self.assertEqual(set(self.s['gateway']['depends_on']),{'emqx'})
+    def test_gateway_depends_emqx_and_backend_healthy(self):
+        d=self.s['gateway']['depends_on']; self.assertEqual(set(d),{'emqx','backend'}); self.assertEqual(d['backend']['condition'],'service_healthy')
     def test_memory_limits_present_and_bounded(self):
         total=0
         for svc in self.s.values():

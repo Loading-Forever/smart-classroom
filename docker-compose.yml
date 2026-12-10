@@ -48,9 +48,9 @@ services:
       - backend_net
     mem_limit: 1g
     healthcheck:
-      # mysql 官方镜像自带脚本：能连上且 InnoDB 初始化完成才算健康，
-      # 避免把口令写进健康检查命令行。
-      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      # mysql:8.0.46 镜像已无 healthcheck.sh（Azure 实机验证发现），
+      # 改为容器内 SELECT 1；口令经 MYSQL_PWD 环境变量传入，不进命令行。
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysql -h127.0.0.1 -uroot -N -e 'SELECT 1' >/dev/null"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -133,10 +133,12 @@ services:
       TZ: Asia/Shanghai
       MQTT_HOST: emqx
       MQTT_PORT: "1883"
-    # 只依赖 broker 健康：网关设计为断网自治，不因 backend 未就绪而停采；
-    # backend 晚起时最多丢几条 5 秒周期的传感器消息。
+    # 等 backend 健康后再启动：Azure 实机验证发现网关先于 backend 触发的
+    # 告警/控制结果会因无人订阅而丢失。启动后的断网自治不受影响。
     depends_on:
       emqx:
+        condition: service_healthy
+      backend:
         condition: service_healthy
     volumes:
       # 本地缓冲库 buffer.db 持久化，容器重建不丢断网补传数据。

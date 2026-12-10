@@ -41,7 +41,7 @@ amqtt broker（18883）+ FastAPI 后端（临时 SQLite，8000）+ 网关 `co2-h
 
 ## 未验证项
 
-- 本机无 Docker：Compose 全栈未实际 build/up，MySQL 8 切换与 EMQX 容器行为待云端实机验证（见 DEPLOYMENT.md 验证清单）。
+- Azure 实机部署已完成（见文末记录）；HTTPS、真实传感器/考勤硬件未验证。
 - 人脸考勤、专注度、传感器均为模拟；种子口令明文、token 原型级、无分页，生产化需另行改造。
 
 ## 扩充轮与三轮记录（2026-12-10）
@@ -52,3 +52,11 @@ amqtt broker（18883）+ FastAPI 后端（临时 SQLite，8000）+ 网关 `co2-h
 - 长稳：tests/soak_test.py 有效 >3 小时，结果见交付测试记录与报告第 4 章。
 - 长稳实测：2026-12-10 11:17:33 至 14:29:17（北京时间），有效 11415.5 秒（3小时10分15秒）；12:53 VM 重启中断，12:53:57 断点续跑，停机不计有效时长。传感器 2294 条、补传 73 条、估算丢失 0、API 探活 2928 次错误 0、检查点 189、broker 断网注入 3 次共 362 秒、手动控制 18 次、告警 2 条、缓冲待补传 0，PASS。
 - 三轮：round1-expanded 11:24 commit e22a3f5 40.78s；round2-defect-retest 11:26 commit 2238e59 44.53s；final-acceptance 14:32 commit 2238e59 49.62s；每轮 266 方法/265 通过/1 跳过/671 subTest/性能 PASS。
+
+## Azure 实机部署验证（2026-12-10）
+- 机器：Azure northcentralus，Standard_B2als_v2（2核4G），Ubuntu 24.04.5，公网 IP 130.131.42.229，FQDN smart-classroom-exp4-yzq.northcentralus.cloudapp.azure.com；Docker 29.1.3、Compose 2.40.3、MySQL 8.0.46、EMQX 5.8.6。未用 swap。
+- 16:28（北京时间）开始 build/up；首次因 mysql:8.0.46 镜像无 healthcheck.sh 导致 MySQL unhealthy（D24），改 SELECT 1 健康检查后五服务全部 healthy。
+- 公网与本机 `/` 均 200，`/api/health` 返回 db=ok、broker_connected=true；宿主机监听仅 22/80，外部节点探测 1883/3306/8000/5173 均超时不可达。
+- MySQL 12 张表齐全，传感器分钟聚合持续入库；16:36:43 规则 R1 以 CO2=1070ppm 触发，co2_high 告警与控制日志各落库 1 条。
+- 三角色登录均 200；teacher/student 写规则均 403。
+- 网关先于 backend 触发告警会丢失（D25），已改 gateway 等 backend healthy 后启动。

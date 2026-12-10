@@ -69,7 +69,7 @@ docker compose ps        # 等各服务变 healthy（MySQL 首次初始化约 1 
 ```
 
 启动顺序由健康检查把关：MySQL 与 EMQX 健康后 backend 才启动，
-EMQX 健康后 gateway 才启动；frontend 只要 backend 容器已启动就先起，
+EMQX 与 backend 健康后 gateway 才启动（避免网关先触发的告警无人订阅而丢失）；frontend 只要 backend 容器已启动就先起，
 nginx 用 Docker 内置 DNS 动态解析 backend，后端重建换 IP 不用重启前端。
 
 ### 5. 验证
@@ -196,3 +196,6 @@ docker compose exec -T mysql mysql -u root -p smart_classroom < backup.sql   # �
   以及 `/api/health` 的 broker_connected 是否为 true。
 - 80 端口被占用：`sudo ss -tlnp | grep :80` 找出占用进程，
   停掉宿主机上自带的 nginx/apache 后再 `docker compose up -d`。
+
+## Azure 实机部署记录（2026-12-10）
+已在 northcentralus Standard_B2als_v2（Ubuntu 24.04.5，Docker 29.1.3，Compose 2.40.3）完成全栈 build/up：五服务 healthy，公网 http://smart-classroom-exp4-yzq.northcentralus.cloudapp.azure.com/ 返回 200，/api/health 为 db=ok、broker_connected=true，宿主机仅监听 22/80。实机发现并修复 D24（MySQL healthcheck.sh 缺失）、D25（网关启动顺序丢告警），见 DEFECT_LOG.md。
