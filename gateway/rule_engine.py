@@ -147,7 +147,7 @@ class RuleEngine:
                 continue
             rid = rule.get("id")
             conditions = rule.get("conditions", [])
-            met = all(_eval_condition(reading, c) for c in conditions)
+            met = bool(conditions) and all(_eval_condition(reading, c) for c in conditions)
             if rid in self._triggered:
                 # 已触发：只有全部条件都离开迟滞带（复位口径）才复位
                 if not all(_eval_condition(reading, c, for_reset=True)

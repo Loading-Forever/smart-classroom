@@ -74,7 +74,10 @@ class Gateway:
         self.store = LocalStore()
         self.devices = DeviceControl()
         self.rules = RuleEngine(os.path.join(BASE_DIR, "rules.json"))
-        self.mqtt = GatewayMQTT()
+        self.mqtt = GatewayMQTT(
+            host=os.environ.get("MQTT_HOST", "127.0.0.1"),
+            port=int(os.environ.get("MQTT_PORT", "18883")),
+        )
         self.sim = SensorSim(scenario)
         self.focus = FocusSim()
         self._last_reading_at = None

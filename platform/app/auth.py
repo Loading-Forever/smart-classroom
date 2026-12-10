@@ -1,12 +1,13 @@
 """登录校验与 token 校验依赖。
 
-原型级校验：token 格式 demo-<role>-<username>，校验只检查非空且以 "demo-"
-开头，并从中解析 role/username。生产必须改 JWT（签发+验签+过期）。
+原型级校验：token 格式 demo-<role>-<username>，解析 role/username 后核对用户存在且角色与库中一致。
+仍无签名，生产必须改 JWT（签发+验签+过期）。
 """
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
+from .database import get_db
 from .models import SysUser
 
 bearer = HTTPBearer(auto_error=False)
@@ -34,12 +35,17 @@ def verify_login(db: Session, username: str, password: str):
     return user
 
 
-def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer),
+                     db: Session = Depends(get_db)):
     if credentials is None or not credentials.credentials:
         raise HTTPException(status_code=401, detail="missing token")
     try:
         role, username = parse_token(credentials.credentials)
     except ValueError:
+        raise HTTPException(status_code=401, detail="invalid token")
+    # 原型 token 无签名，至少核对用户存在且角色与库中一致，拒绝伪造账号/提权。
+    user = db.query(SysUser).filter(SysUser.username == username).first()
+    if user is None or user.role != role:
         raise HTTPException(status_code=401, detail="invalid token")
     return {"role": role, "username": username}
 

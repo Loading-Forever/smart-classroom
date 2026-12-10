@@ -25,7 +25,7 @@ class FocusSim:
         if len(self._window) < WINDOW:
             return None
         changes = sum(1 for a, b in zip(self._window, self._window[1:]) if a != b)
-        score = round(max(0.60, 1.0 - 0.05 * changes), 2)
+        score = round(max(0.60, 1.0 - 0.03 * changes), 2)
         self._window.clear()
         return {
             "room": "101",

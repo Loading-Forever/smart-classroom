@@ -33,7 +33,7 @@ def run_self_check(mqtt_connected, last_reading_at, rules_count, actuator_states
         issues.append("传感器数据流中断（最近读数超过 10 秒）")
     else:
         items["sensor_stream"] = True
-    if rules_count == 0:
+    if rules_count <= 0:
         issues.append("规则未加载")
     missing = [a for a in ACTUATORS if a not in (actuator_states or {})]
     if missing:
