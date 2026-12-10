@@ -60,3 +60,7 @@ amqtt broker（18883）+ FastAPI 后端（临时 SQLite，8000）+ 网关 `co2-h
 - MySQL 12 张表齐全，传感器分钟聚合持续入库；16:36:43 规则 R1 以 CO2=1070ppm 触发，co2_high 告警与控制日志各落库 1 条。
 - 三角色登录均 200；teacher/student 写规则均 403。
 - 网关先于 backend 触发告警会丢失（D25），已改 gateway 等 backend healthy 后启动。
+
+## CO2 闭环缺陷复测（2026-12-10）
+- D26：公网站点 CO2 约1522ppm、新风已 on 但不降，根因为 sensor_sim 未读取执行器状态。已改有状态模型并由 gateway/main 传入 devices snapshot；灯光/空调反馈一并闭环。
+- 新增4项组件测试：新风开下降至1000以下、新风关上升、规则触发闭环、灯光/空调反馈。全量270方法（269通过、1短时soak跳过）、671 subTest、性能PASS。

@@ -584,6 +584,50 @@ class TestSensorSim(unittest.TestCase):
         self.assertEqual([a.next_reading(now=now) for _ in range(5)],
                          [b.next_reading(now=now) for _ in range(5)])
 
+    def test_fresh_air_on_co2_declines_below_threshold(self):
+        sim = SensorSim(scenario="normal", seed=7)
+        sim.co2 = 1522.0; sim.occupancy = 33
+        devices = {"fresh_air": {"state": "on"}}
+        vals = [sim.next_reading(now=datetime(2026, 12, 10, 16, 30) + timedelta(seconds=5*i), devices=devices)["co2"] for i in range(37)]
+        self.assertLess(vals[12], vals[0])
+        self.assertLess(vals[24], vals[12])
+        self.assertLess(vals[-1], 1000)
+        self.assertGreater(vals[1], 1400)  # 渐进下降，不瞬间跳变
+
+    def test_fresh_air_off_co2_rises_with_occupancy(self):
+        sim = SensorSim(scenario="normal", seed=7)
+        sim.co2 = 800.0; sim.occupancy = 33
+        devices = {"fresh_air": {"state": "off"}}
+        vals = [sim.next_reading(now=datetime(2026, 12, 10, 16, 30) + timedelta(seconds=5*i), devices=devices)["co2"] for i in range(49)]
+        self.assertGreater(vals[12], vals[0])
+        self.assertGreater(vals[-1], 1100)
+
+    def test_rule_trigger_closes_co2_loop(self):
+        sim = SensorSim(scenario="normal", seed=11)
+        sim.co2 = 1250.0; sim.occupancy = 30
+        devices = DeviceControl()
+        engine = EngineCase.make_engine(self, [rule(hysteresis=50)])
+        fired = False
+        vals = []
+        for i in range(49):
+            reading = sim.next_reading(now=datetime(2026, 12, 10, 16, 30) + timedelta(seconds=5*i), devices=devices.snapshot())
+            vals.append(reading["co2"])
+            for event in engine.evaluate(reading, now=T0 + i*5):
+                fired = True
+                for action in event["actions"]:
+                    devices.execute(action["device"], action["action"], action.get("params"))
+        self.assertTrue(fired)
+        self.assertEqual(devices.get("fresh_air")["state"], "on")
+        self.assertLess(vals[-1], 1000)
+
+    def test_light_and_ac_actuator_feedback(self):
+        sim = SensorSim(scenario="light-low", seed=5)
+        sim.temperature = 28.0; sim.light = 200.0
+        devices = {"light": {"state": "on", "brightness": 100}, "ac": {"state": "on", "temperature": 24, "mode": "cool"}}
+        readings = [sim.next_reading(now=datetime(2026, 12, 10, 16, 30) + timedelta(seconds=5*i), devices=devices) for i in range(25)]
+        self.assertGreater(readings[-1]["light"], 450)
+        self.assertLess(readings[-1]["temperature"], 27.0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

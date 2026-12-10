@@ -290,7 +290,7 @@ class Gateway:
                                 self.store.pending_count())
 
                 # 1) 采集
-                reading = self.sim.next_reading(interval_s=self.interval)
+                reading = self.sim.next_reading(interval_s=self.interval, devices=self.devices.snapshot())
                 self._last_reading_at = now_beijing()
                 # 2) 规则引擎（本地跑，不依赖 broker）；
                 #    duration 计时用数据自带时间戳，不用网关处理时钟

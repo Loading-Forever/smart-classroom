@@ -52,14 +52,14 @@ SCENARIO=light-low bash scripts/start_all.sh   # 光照拉低，触发 R2 开灯
 
 ## 测试
 ```bash
-bash scripts/run_tests.sh                    # 实验四统一测试：组件60 + API42 + 性能，结果写 tests/results/latest.json
+bash scripts/run_tests.sh                    # 实验四统一测试：组件64 + API42 + 性能，结果写 tests/results/latest.json
 .venv/bin/python gateway/test_rule_engine.py  # 规则引擎回归测试（迟滞、容错、时间戳计时、上升沿、热重载）
 .venv/bin/python platform/smoke_test.py       # 后端冒烟测试（需 broker 与后端已启动）
 bash scripts/integration_check.sh           # 整点联调：课前 20 分钟触发 + 考勤 30 秒一条（约 12 分钟，自动恢复课表）
 ```
 
 ## 已知行为（不是故障）
-- 正常模式上课时段 CO₂ 必然超 1000ppm：传感器模型是 `CO₂ = 700 + 人数×25`，课表时段在室 25–35 人 → 约 1325–1575ppm，所以 normal 模式下也会反复触发 R1（开新风）和 co2_high 告警。这是人数模型导致的设计行为，不是环境配错了，实验记录里要写清楚。
+- CO₂ 为闭环模拟：新风关且上课有人时向 `700 + 人数×25` ppm 上升并触发 R1；新风开后向约 `650 + 人数×8` ppm 渐进下降，数分钟内可降到 1000ppm 以下。演示时可观察告警、新风开启与浓度回落的完整闭环。
 - Python 建议用 3.12 或 3.13 正式版，不要用 3.13 RC 候选版。
 - 日志编码随启动环境变化：用 `PYTHONIOENCODING=utf-8` 启动可固定 UTF-8；已经是 GBK 的日志用 `iconv -f GBK -t UTF-8 logs-gateway.txt | tail -n 30` 转码查看。
 - 重启电脑/注销后服务要手动重起，没有开机自启；前端是 Vite dev server，仅供实验用，不适合对外提供服务。
