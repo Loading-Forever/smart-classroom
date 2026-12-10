@@ -20,6 +20,12 @@
   处理时钟；接真实传感器丢包或积压时，持续时间判定仍按数据时间算。
 - 触发后由调用方（main.py）经 device_control 执行动作、写 control_log、
   发布 control/result；规则带 alarm 字段时再发布 alarm。
+- 复位动作（reset_actions）：规则离开迟滞带、状态复位时执行的动作，
+  用来把执行器带回“安全/待机”状态。两种写法等价：
+  (1) 规则级 reset_actions 列表；
+  (2) 动作级 when="reset" 标记（写在 actions 里，便于平台用同一个字段下发）。
+  例：CO2 规则 actions 里 [开新风, {关新风, when:reset}]，则 >1000 开、
+  <=950 关。没有复位动作的规则行为不变（只触发、不复位执行）。
 本模块本身不依赖 MQTT，便于单测。
 """
 import json
@@ -94,6 +100,27 @@ def _eval_condition(reading, cond, for_reset=False):
         return False
 
 
+def _split_actions(rule):
+    """把一条规则的动作拆成（触发动作, 复位动作）。
+
+    兼容两种复位写法：规则级 reset_actions，或动作级 when="reset"。
+    没有 when 字段的动作一律视为触发动作（老规则行为不变）。
+    """
+    actions = rule.get("actions") or []
+    trigger, reset = [], []
+    for act in actions:
+        if not isinstance(act, dict):
+            trigger.append(act)
+            continue
+        if act.get("when") == "reset":
+            reset.append({k: v for k, v in act.items() if k != "when"})
+        else:
+            trigger.append({k: v for k, v in act.items() if k != "when"} if "when" in act else act)
+    for act in rule.get("reset_actions") or []:
+        reset.append(act)
+    return trigger, reset
+
+
 class RuleEngine:
     def __init__(self, rules_path, time_scale=None):
         self.rules_path = rules_path
@@ -134,26 +161,44 @@ class RuleEngine:
     def reload(self):
         return self.load()
 
-    def reset_for_metric(self, metric):
-        """演示手动设定某指标后，清除含该指标规则的上升沿/计时状态。
+    def reset_for_metric(self, metric, reading=None):
+        """演示手动设定某指标后，重置含该指标规则的状态，让新设定立刻生效。
 
-        这样即使执行器已因先前越阈值开启、规则仍在迟滞保持带内，
-        新设定也能在下一帧被重新评估；持续时间规则仍须重新计时。
+        传 reading（设定后的即时快照）时按“该触发就重新触发、该复位就复位”处理：
+        - 触发条件已满足：清掉已触发锁，本帧重新触发（打开执行器）；
+        - 触发条件不满足：保留已触发锁，交给 evaluate 走复位口径，
+          数值确实回到复位阈值另一侧时会执行复位动作（关闭执行器）；
+        - 处于迟滞保持带内：保持原状态，不动作。
+        不传 reading 时退化为旧行为（全部清空，仅重新评估触发）。
         """
         reset_ids = []
         for rule in self.rules:
-            if any(c.get("metric") == metric for c in rule.get("conditions", [])):
-                rid = rule.get("id")
-                self._triggered.discard(rid)
-                self._satisfied_since.pop(rid, None)
-                self._missed.pop(rid, None)
-                reset_ids.append(rid)
+            conditions = rule.get("conditions", [])
+            if not any(c.get("metric") == metric for c in conditions):
+                continue
+            rid = rule.get("id")
+            if reading is not None:
+                met = bool(conditions) and all(_eval_condition(reading, c) for c in conditions)
+                if not met:
+                    # 不满足触发条件：不动已触发锁，让 evaluate 判断是否需要复位动作
+                    if rid in self._satisfied_since:
+                        self._satisfied_since.pop(rid, None)
+                        self._missed.pop(rid, None)
+                        reset_ids.append(rid)
+                    continue
+            self._triggered.discard(rid)
+            self._satisfied_since.pop(rid, None)
+            self._missed.pop(rid, None)
+            reset_ids.append(rid)
         return reset_ids
 
     def evaluate(self, reading, now=None):
-        """评估一条传感器数据，返回触发事件列表。
+        """评估一条传感器数据，返回事件列表（触发与复位两类）。
 
-        每项：{"rule": rule, "actions": [...], "alarm": {...}|None, "value": ...}
+        每项：{"kind": "trigger"|"reset", "rule": rule, "actions": [...],
+               "alarm": {...}|None, "value": ...}
+        kind=trigger 为条件首次满足（上升沿）；kind=reset 为条件离开迟滞带、
+        规则复位（此时执行复位动作，通常用于关闭执行器）。
         now 为数据时间戳（epoch 秒），便于测试注入；不传则用当前时间。
         """
         now = time.time() if now is None else now
@@ -171,6 +216,15 @@ class RuleEngine:
                     self._satisfied_since.pop(rid, None)
                     self._triggered.discard(rid)
                     self._missed.pop(rid, None)
+                    # 复位时执行复位动作（如 CO2 回落到 <=950 关新风）
+                    _trigger_actions, reset_actions = _split_actions(rule)
+                    if reset_actions:
+                        value = reading.get(conditions[0]["metric"]) if conditions else None
+                        fired.append({"kind": "reset", "rule": rule,
+                                      "actions": reset_actions, "alarm": None,
+                                      "value": value})
+                        log.info("规则复位 R%s %s（value=%s），执行复位动作 %d 个",
+                                 rid, rule.get("name"), value, len(reset_actions))
                 continue
             if not met:
                 # 计时中：容错期内连续不满足不归零计时，超过才归零
@@ -197,7 +251,8 @@ class RuleEngine:
             value = None
             if conditions:
                 value = reading.get(conditions[0]["metric"])
-            fired.append({"rule": rule, "actions": rule.get("actions", []),
+            trigger_actions, _reset = _split_actions(rule)
+            fired.append({"kind": "trigger", "rule": rule, "actions": trigger_actions,
                           "alarm": alarm, "value": value})
             log.info("规则触发 R%s %s（value=%s）", rid, rule.get("name"), value)
         return fired
