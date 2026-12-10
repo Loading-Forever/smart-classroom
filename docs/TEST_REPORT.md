@@ -43,3 +43,12 @@ amqtt broker（18883）+ FastAPI 后端（临时 SQLite，8000）+ 网关 `co2-h
 
 - 本机无 Docker：Compose 全栈未实际 build/up，MySQL 8 切换与 EMQX 容器行为待云端实机验证（见 DEPLOYMENT.md 验证清单）。
 - 人脸考勤、专注度、传感器均为模拟；种子口令明文、token 原型级、无分页，生产化需另行改造。
+
+## 扩充轮与三轮记录（2026-12-10）
+- 方法 266（265 通过、1 短时 soak 跳过）、subTest 671、性能 480 样本。
+- 新增：性质 27、API 矩阵 49/332 subTest、MQTT 集成 35/254 subTest、前端契约 25、部署静态 28。
+- 缺陷累计 23 项（D01-D23），见 DEFECT_LOG.md。
+- 轮次：round1-expanded、round2-defect-retest、final-acceptance，明细 tests/results/rounds.jsonl。
+- 长稳：tests/soak_test.py 有效 >3 小时，结果见交付测试记录与报告第 4 章。
+- 长稳实测：2026-12-10 11:17:33 至 14:29:17（北京时间），有效 11415.5 秒（3小时10分15秒）；12:53 VM 重启中断，12:53:57 断点续跑，停机不计有效时长。传感器 2294 条、补传 73 条、估算丢失 0、API 探活 2928 次错误 0、检查点 189、broker 断网注入 3 次共 362 秒、手动控制 18 次、告警 2 条、缓冲待补传 0，PASS。
+- 三轮：round1-expanded 11:24 commit e22a3f5 40.78s；round2-defect-retest 11:26 commit 2238e59 44.53s；final-acceptance 14:32 commit 2238e59 49.62s；每轮 266 方法/265 通过/1 跳过/671 subTest/性能 PASS。

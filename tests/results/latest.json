@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-10T03:24:21+00:00",
-  "round": "round1-expanded",
-  "git_commit": "e22a3f5",
-  "duration_s": 40.78,
+  "generated_at": "2026-12-10T06:32:08+00:00",
+  "round": "final-acceptance",
+  "git_commit": "2238e59",
+  "duration_s": 49.62,
   "ok": true,
   "summary": {
     "total": 266,
@@ -26,7 +26,7 @@
       "unexpected_successes": 0,
       "subtests": 12,
       "subtest_failures": 0,
-      "duration_s": 0.04
+      "duration_s": 0.08
     },
     "properties": {
       "total": 27,
@@ -38,7 +38,7 @@
       "unexpected_successes": 0,
       "subtests": 32,
       "subtest_failures": 0,
-      "duration_s": 0.87
+      "duration_s": 2.51
     },
     "api": {
       "total": 42,
@@ -50,7 +50,7 @@
       "unexpected_successes": 0,
       "subtests": 41,
       "subtest_failures": 0,
-      "duration_s": 2.21
+      "duration_s": 3.89
     },
     "api_matrix": {
       "total": 49,
@@ -62,7 +62,7 @@
       "unexpected_successes": 0,
       "subtests": 332,
       "subtest_failures": 0,
-      "duration_s": 3.72
+      "duration_s": 4.83
     },
     "mqtt_integration": {
       "total": 35,
@@ -74,7 +74,7 @@
       "unexpected_successes": 0,
       "subtests": 254,
       "subtest_failures": 0,
-      "duration_s": 30.59
+      "duration_s": 34.1
     },
     "frontend_contract": {
       "total": 25,
@@ -86,7 +86,7 @@
       "unexpected_successes": 0,
       "subtests": 0,
       "subtest_failures": 0,
-      "duration_s": 0.19
+      "duration_s": 0.26
     },
     "deployment_config": {
       "total": 28,
@@ -98,7 +98,7 @@
       "unexpected_successes": 0,
       "subtests": 0,
       "subtest_failures": 0,
-      "duration_s": 0.09
+      "duration_s": 0.13
     }
   },
   "performance": {
@@ -109,46 +109,46 @@
         "samples": 200,
         "errors": 0,
         "error_rate": 0.0,
-        "mean_ms": 2.57,
-        "p50_ms": 2.68,
-        "p95_ms": 3.66,
-        "p99_ms": 7.25,
-        "max_ms": 10.27,
-        "throughput_rps": 378.5
+        "mean_ms": 3.39,
+        "p50_ms": 3.47,
+        "p95_ms": 5.03,
+        "p99_ms": 9.35,
+        "max_ms": 15.1,
+        "throughput_rps": 288.2
       },
       "concurrent_read_8x25": {
         "samples": 200,
         "errors": 0,
         "error_rate": 0.0,
-        "mean_ms": 29.74,
-        "p50_ms": 28.74,
-        "p95_ms": 39.46,
-        "p99_ms": 66.97,
-        "max_ms": 73.58,
-        "throughput_rps": 264.2,
+        "mean_ms": 41.5,
+        "p50_ms": 39.23,
+        "p95_ms": 63.5,
+        "p99_ms": 93.67,
+        "max_ms": 104.75,
+        "throughput_rps": 188.6,
         "concurrency": 8
       },
       "login": {
         "samples": 50,
         "errors": 0,
         "error_rate": 0.0,
-        "mean_ms": 1.71,
-        "p50_ms": 1.59,
-        "p95_ms": 2.22,
-        "p99_ms": 3.41,
-        "max_ms": 3.41,
-        "throughput_rps": 567.8
+        "mean_ms": 2.43,
+        "p50_ms": 2.37,
+        "p95_ms": 2.74,
+        "p99_ms": 4.24,
+        "max_ms": 4.24,
+        "throughput_rps": 401.5
       },
       "manual_control_write": {
         "samples": 30,
         "errors": 0,
         "error_rate": 0.0,
-        "mean_ms": 5.26,
-        "p50_ms": 5.0,
-        "p95_ms": 5.74,
-        "p99_ms": 12.19,
-        "max_ms": 12.19,
-        "throughput_rps": 187.4
+        "mean_ms": 7.94,
+        "p50_ms": 7.43,
+        "p95_ms": 13.78,
+        "p99_ms": 14.8,
+        "max_ms": 14.8,
+        "throughput_rps": 124.4
       }
     }
   },
